@@ -30,8 +30,10 @@ Use `Log()` inside any layer implementation instead of touching `ServiceLocator`
 3. returns a raw **observer** pointer.
 
 Registration is **fully delegated** to `RegisterWithServiceLocator()`; `pushLayer` itself does
-**not** call `ServiceLocator::Provide`. Every concrete layer's `RegisterWithServiceLocator()`
-calls `ServiceLocator::Provide(this)` to register itself under its concrete type.
+**not** call `ServiceLocator::Provide`. A concrete layer's `RegisterWithServiceLocator()`
+normally calls `ServiceLocator::Provide(this)` to register itself under its concrete type.
+`AssetLayer` finalizes this hook and provides `AssetLayer` explicitly, so consumers see the
+selected implementation through one shared service key.
 
 ---
 
@@ -62,12 +64,22 @@ Three singleton factory registries decouple construction from wiring:
 | Macro | Registry | Placed in |
 |---|---|---|
 | `REGISTER_LAYER(name, loadOrder, Type)` | `LayerRegistry` | Layer class header (`public:`) |
+| `REGISTER_CORE_LAYER(name, loadOrder, Interface, Type)` | `LayerRegistry` | Default provider header (`public:`) |
+| `REGISTER_LAYER_OVERRIDE(name, Interface, Type)` | `LayerRegistry` | Replacement provider header (`public:`) |
 | `REGISTER_SCENE(name, Type)` | `SceneRegistry` | Scene class header (`public:`) |
 | `REGISTER_VIEWMODEL(name, Type)` | `ViewModelRegistry` | ViewModel class header (`public:`) |
 
 Place the macro in a **`public:`** section of the class **header** so the static-inline
 registration runs at DLL load. Factories are resolved through the registries — avoid manual
 wiring in `main()` or `UGEApplication::Create()`.
+
+`LayerRegistry::Resolve(CoreOverrides)` validates the complete selection before construction.
+Ordinary layers and core slots start in ascending load order (name breaks ties). A core slot
+uses its default factory unless configuration selects a compatible replacement. Replacement
+factories are opt-in and retain the core slot's order, preventing double instantiation.
+The typed macros check inheritance, and factory results are checked at creation. Identical
+registrations of one implementation from multiple DLLs are idempotent; a conflicting use of
+the same name is reported by the resolver. All registries live in UGECore, shared by plugins.
 
 Example references:
 [`Render3DLayer.h`](../../source/GamePlugins/TeaPot3D/Render3DLayer/Render3DLayer.h),

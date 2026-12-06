@@ -6,7 +6,7 @@
 #include <RmlUi/Core.h>
 #include "RmlUi_Platform_SDL.h"
 #include "RmlUi_Renderer_SDL_GPU.h"
-#include "../PhysFSFileInterface.h"
+#include "../AssetFileInterface.h"
 #include <SDL3/SDL.h>
 #include <expected>
 #include <functional>
@@ -136,7 +136,7 @@ private:
         bool LogMessage(Rml::Log::Type Type, const Rml::String& Message) override;
     };
 
-    PhysFSFileInterface     m_fileInterface;
+    AssetFileInterface     m_fileInterface;
     AppSystemInterface      m_systemInterface;
     RenderInterface_SDL_GPU m_renderInterface;
     SDL_Window*          m_window       = nullptr;  // non-owning; lifetime is SDLLayer's

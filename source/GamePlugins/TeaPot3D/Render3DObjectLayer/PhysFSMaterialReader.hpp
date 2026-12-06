@@ -1,7 +1,7 @@
 #pragma once
 #include <tiny_obj_loader.h>
 
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 
 #include <cstddef>
 #include <format>
@@ -13,7 +13,7 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PhysFSMaterialReader
-// Resolves .mtl paths via PhysFSLayer so tinyobjloader never touches the real
+// Resolves .mtl paths via AssetLayer so tinyobjloader never touches the real
 // filesystem.  BaseDir is the virtual directory of the .obj file, e.g.
 //   "assets/models/"
 //
@@ -25,7 +25,7 @@
 class PhysFSMaterialReader : public tinyobj::MaterialReader
 {
 public:
-    PhysFSMaterialReader(PhysFSLayer& Physfs, std::string BaseDir)
+    PhysFSMaterialReader(AssetLayer& Physfs, std::string BaseDir)
         : m_physfs(Physfs), m_baseDir(std::move(BaseDir)) {}
 
     inline bool operator()(const std::string& MatId,
@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    PhysFSLayer& m_physfs;
+    AssetLayer& m_physfs;
     std::string  m_baseDir;
 };
 

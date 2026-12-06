@@ -1,5 +1,5 @@
 ﻿#include <Layers/LuaLayer.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <ServiceLocator.h>
 #include <lua.h>
 #include <lauxlib.h>
@@ -182,10 +182,10 @@ std::expected<void, std::string> LuaLayer::Execute(std::string_view Code)
 
 std::expected<void, std::string> LuaLayer::ExecuteFile(const char* VirtualPath)
 {
-    auto* Fs = ServiceLocator::TryGet<PhysFSLayer>();
+    auto* Fs = ServiceLocator::TryGet<AssetLayer>();
     if (!Fs)
         return std::unexpected(
-            std::string("LuaLayer::ExecuteFile — PhysFSLayer not available"));
+            std::string("LuaLayer::ExecuteFile — AssetLayer not available"));
 
     const auto Bytes = Fs->ReadFile(VirtualPath);
     if (Bytes.empty())

@@ -33,7 +33,11 @@ struct GpuFrameContext
 
 // ── Free helpers ──────────────────────────────────────────────────────────────
 // Loads an image from the PhysFS virtual filesystem into a GPU texture.
-// The SDL_GPUDevice (via SDLLayer) and PhysFSLayer are resolved via ServiceLocator.
+// The SDL_GPUDevice (via SDLLayer) and AssetLayer are resolved via ServiceLocator.
+[[nodiscard]] std::expected<GpuTexture, std::string>
+LoadTextureFromAssets(const char* Path);
+
+// Legacy wrapper.
 [[nodiscard]] std::expected<GpuTexture, std::string>
 LoadTextureFromPhysFS(const char* Path);
 

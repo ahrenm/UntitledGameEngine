@@ -24,12 +24,12 @@ Three subsystems (full detail: [docs/architecture/Overview.md](docs/architecture
    `TeaPot3D`) that extend the engine, all discovered via static `REGISTER_*` macros at DLL load.
 
 **Underpinning all**: the Assets & Data systems load binary resources and TOML data tables
-through the `PhysFSLayer` VFS.
+through the `AssetLayer` service (default implementation: `PhysFSAssetLayer`).
 
 ```
 untitled.exe (Application)  ->  UGECore (libUGECore.dll)  <-  Plugins: UIWindows / DemoGame / TeaPot3D
                                         |
-                     Assets & Data via PhysFSLayer VFS: /assets (binary) + /assets/DATA (TOML) + OVERRIDE/assets
+                     Assets & Data via AssetLayer VFS: /assets (binary) + /assets/DATA (TOML) + OVERRIDE/assets
 ```
 
 ### Layer load order (auto-instantiated via `LayerRegistry`, ascending)
@@ -37,7 +37,7 @@ untitled.exe (Application)  ->  UGECore (libUGECore.dll)  <-  Plugins: UIWindows
 | # | Layer | Role |
 |---|---|---|
 | 1 | `LoggingLayer` | Log-line buffer; pushed first. |
-| 2 | `PhysFSLayer` | Virtual filesystem (assets.pak + OVERRIDE/assets). |
+| 2 | `AssetLayer` | Selected asset provider; default `PhysFSAssetLayer` (assets.pak + OVERRIDE/assets). |
 | 3 | `UGEDataLayer` | Unified metadata-driven `DataStore` (pushed by default). |
 | 4.0 | `SDLLayer` | Window, SDL_GPU device + swapchain, `Renderer2D`, event loop, 2-D camera. |
 | 4.05 | `SceneManagerLayer` | Owns the single active `Scene`. |
@@ -63,10 +63,15 @@ push order (input -> logic), then `BeginFrame()`, `Draw(dt)` on every layer in p
 - **Static registry macros go in a `public:` section of the class header** so registration fires
   at DLL load - never wire manually in `main()` / `Create()`:
   - `REGISTER_LAYER(name, loadOrder, Type)` -> `LayerRegistry`
+  - `REGISTER_CORE_LAYER(name, loadOrder, Interface, Type)` -> overridable core slot
+  - `REGISTER_LAYER_OVERRIDE(name, Interface, Type)` -> opt-in replacement provider
   - `REGISTER_SCENE(name, Type)` -> `SceneRegistry`
   - `REGISTER_VIEWMODEL(name, Type)` -> `ViewModelRegistry`
 - **VFS paths always start with `assets/...`** (no leading slash), e.g. `"assets/ui/main.rml"`.
-  All file I/O (including RmlUi) goes through `PhysFSLayer`.
+  Asset file I/O (including RmlUi) goes through `AssetLayer`.
+  Plugin providers can derive from `PhysFSAssetLayer` and register custom archives in
+  `registerAdditionalArchivers()` before mounts, retaining built-in formats. Select one with
+  `[CoreOverrides] assets = "registered-provider"`; never link another `physfs-static` into a plugin.
 - **One-at-a-time containers**: exactly one `Scene` and one UI `Document` are live; loading a new
   one tears down the previous automatically.
 - **Add/remove plugins by editing `UGESettings.toml`** - no DLL names are hardcoded in `main.cpp`.
@@ -144,7 +149,7 @@ touches that system.
 | Doc | Purpose |
 |---|---|
 | [docs/DataStore_Design.md](docs/DataStore_Design.md) | Authoritative `DataStore` design record. |
-| [docs/DataStore_Refactor_Tasks.md](docs/DataStore_Refactor_Tasks.md) | `DataStore` refactor task breakdown. |
+| [docs/DataStore_Refactor_Tasks.md](docs/sprints/DataStore_Refactor_Tasks.md) | `DataStore` refactor task breakdown. |
 | [docs/sprints/SDL_GPU_Migration.md](docs/sprints/SDL_GPU_Migration.md) | Phased migration plan: SDL 2D renderer → SDL_GPU (RmlUi, Renderer2D, TeaPot3D). |
 
 ### Testing (design record — implementation deferred)

@@ -1,86 +1,89 @@
-﻿#pragma once
-#include <algorithm>
+#pragma once
+#include <Layers/AppLayer.h>
+#include <concepts>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <typeindex>
 #include <unordered_map>
 #include <vector>
 
-class AppLayer;
-
-// ── LayerRegistry ─────────────────────────────────────────────────────────────
-// Singleton mapping layer name strings to AppLayer factory functions.
-// Factories return std::expected so creation failures propagate cleanly to
-// UGEApplication::Create(), matching the existing layer creation contract.
-//
-// Each entry carries a LoadOrder float. Names() returns names sorted ascending
-// by LoadOrder so UGEApplication can push plugin layers in a deterministic,
-// user-controlled sequence.
-//
-// Intended for plugin-provided layers that have no special construction
-// arguments and can be pushed automatically during application startup.
-// Core engine layers (SDLLayer, RmlUILayer, etc.) are wired explicitly in
-// UGEApplication::Create() because they have inter-layer dependencies.
 class LayerRegistry
 {
 public:
     using Factory = std::function<std::expected<std::unique_ptr<AppLayer>, std::string>()>;
+    using Overrides = std::unordered_map<std::string, std::string>;
+    enum class Kind { Ordinary, Core, Override };
+    struct PlannedLayer { std::string name; std::string factoryName; float loadOrder; };
 
     static LayerRegistry& Instance();
-
-    void RegisterFactory(std::string_view LayerName, float LoadOrder, Factory FactoryFn);
-    [[nodiscard]] bool  HasFactory(std::string_view LayerName)  const;
-    [[nodiscard]] float LoadOrderOf(std::string_view LayerName) const;
-    [[nodiscard]] std::expected<std::unique_ptr<AppLayer>, std::string>
-                        Create(std::string_view LayerName)      const;
-
-    // Returns all registered layer names sorted ascending by LoadOrder.
+    void RegisterFactory(std::string_view name, float loadOrder, Factory factory);
+    [[nodiscard]] bool HasFactory(std::string_view name) const;
+    [[nodiscard]] float LoadOrderOf(std::string_view name) const;
+    // Only automatic layers; replacement candidates never auto-start.
     [[nodiscard]] std::vector<std::string> Names() const;
+    [[nodiscard]] std::expected<std::vector<PlannedLayer>, std::string> Resolve(const Overrides& overrides) const;
+    [[nodiscard]] std::expected<std::unique_ptr<AppLayer>, std::string> Create(std::string_view name) const;
+
+    template<typename Type>
+    void RegisterLayer(std::string_view name, float loadOrder)
+    {
+        registerEntry(name, makeEntry<Type>(loadOrder, Kind::Ordinary, typeid(void)));
+    }
+    template<typename Interface, typename Type>
+    void RegisterCore(std::string_view name, float loadOrder)
+    {
+        static_assert(std::derived_from<Type, Interface>);
+        auto entry = makeEntry<Type>(loadOrder, Kind::Core, typeid(Interface));
+        entry.accepts = [](AppLayer* layer) { return dynamic_cast<Interface*>(layer) != nullptr; };
+        registerEntry(name, std::move(entry));
+    }
+    template<typename Interface, typename Type>
+    void RegisterOverride(std::string_view name)
+    {
+        static_assert(std::derived_from<Type, Interface>);
+        auto entry = makeEntry<Type>(0.0f, Kind::Override, typeid(Interface));
+        entry.accepts = [](AppLayer* layer) { return dynamic_cast<Interface*>(layer) != nullptr; };
+        registerEntry(name, std::move(entry));
+    }
 
 private:
     struct Entry
     {
         Factory factory;
-        float   loadOrder = 0.0f;
+        float loadOrder = 0.0f;
+        Kind kind = Kind::Ordinary;
+        std::type_index contract = typeid(void);
+        std::type_index implementation = typeid(void);
+        std::function<bool(AppLayer*)> accepts;
     };
+    template<typename Type>
+    static Entry makeEntry(float loadOrder, Kind kind, std::type_index contract)
+    {
+        static_assert(std::derived_from<Type, AppLayer>);
+        return { []() -> std::expected<std::unique_ptr<AppLayer>, std::string> {
+            auto result = Type::Create();
+            if (!result) return std::unexpected(result.error());
+            return std::move(*result);
+        }, loadOrder, kind, contract, typeid(Type), {} };
+    }
+    void registerEntry(std::string_view name, Entry entry);
     std::unordered_map<std::string, Entry> m_entries;
+    std::vector<std::string> m_registrationErrors;
 };
 
-// ── REGISTER_LAYER ────────────────────────────────────────────────────────────
-// Place once inside a public: section of the class body (header) to register
-// against a layer name. Injects a static inline member whose constructor fires
-// at DLL load time, before main() / UGEApplication::Create().
-//
-// REQUIREMENT: must be placed inside a public: access section so that the
-// injected _LayerRegistrar struct and _s_layerReg member are publicly visible
-// to the compiler's implicit instantiation rules. Placing it in a private:
-// section causes linker issues on some compilers with static inline members.
-//
-// LoadOrder controls push sequence: lower values are pushed first.
-// Use well-spaced values (e.g. 10.0, 20.0, 30.0) to leave room for insertion.
-//
-// The layer's static Create() must return:
-//   std::expected<std::unique_ptr<YourLayer>, std::string>
-//
-// Example:
-//   class MyLayer : public AppLayer {
-//   public:
-//       REGISTER_LAYER("my-layer", 10.0f, MyLayer)
-//       static std::expected<std::unique_ptr<MyLayer>, std::string> Create();
-//       ...
-//   };
-#define REGISTER_LAYER(LayerName, LoadOrder, Type)                               \
-    struct _LayerRegistrar {                                                      \
-        _LayerRegistrar() {                                                       \
-            LayerRegistry::Instance().RegisterFactory(                            \
-                LayerName,                                                        \
-                LoadOrder,                                                        \
-                []() -> std::expected<std::unique_ptr<AppLayer>, std::string> {  \
-                    auto Result = Type::Create();                                 \
-                    if (!Result) return std::unexpected(Result.error());          \
-                    return std::move(*Result);                                    \
-                });                                                               \
-        }                                                                         \
-    };                                                                            \
+// Put macros in the concrete class header's public section. Inline registrars
+// may execute in several DLLs; repeated identical registrations are idempotent.
+#define UGE_REGISTER_LAYER_BODY(...) \
+    struct _LayerRegistrar { \
+        _LayerRegistrar() { __VA_ARGS__; } \
+    }; \
     static inline _LayerRegistrar _s_layerReg{};
+#define REGISTER_LAYER(Name, Order, Type) \
+    UGE_REGISTER_LAYER_BODY(LayerRegistry::Instance().RegisterLayer<Type>(Name, Order))
+#define REGISTER_CORE_LAYER(Name, Order, Interface, Type) \
+    UGE_REGISTER_LAYER_BODY(LayerRegistry::Instance().RegisterCore<Interface, Type>(Name, Order))
+#define REGISTER_LAYER_OVERRIDE(Name, Interface, Type) \
+    UGE_REGISTER_LAYER_BODY(LayerRegistry::Instance().RegisterOverride<Interface, Type>(Name))

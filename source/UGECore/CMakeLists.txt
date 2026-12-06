@@ -8,7 +8,7 @@ add_library(UGECore SHARED
     "${rmlui_SOURCE_DIR}/Backends/RmlUi_Renderer_SDL_GPU.cpp"
         Private/UGEApplication.cpp
     Private/ServiceLocator.cpp
-    Private/PhysFSFileInterface.cpp
+    Private/AssetFileInterface.cpp
     Private/Layers/AppLayer.cpp
         Private/Layers/UGEDataLayer.cpp
         Private/Layers/DataStores/DataValue.cpp
@@ -18,7 +18,8 @@ add_library(UGECore SHARED
         Private/Layers/DataStores/DatasetLoader.cpp
     Private/Layers/LoggingLayer.cpp
     Private/Layers/LuaLayer.cpp
-    Private/Layers/PhysFSLayer.cpp
+    Private/Layers/AssetLayer.cpp
+    Private/Layers/PhysFSAssetLayer.cpp
     Private/Layers/SDLLayer.cpp
     Private/Layers/SceneManagerLayer.cpp
     Private/Layers/RmlUILayer.cpp
@@ -63,6 +64,7 @@ target_include_directories(UGECore
         "${CMAKE_CURRENT_SOURCE_DIR}/Public"
         "${rmlui_SOURCE_DIR}/Include"
         "${rmlui_SOURCE_DIR}/Backends"
+        "${physfs_SOURCE_DIR}/src" # Handler structs only; plugins must not embed physfs-static.
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/Private"
 )
@@ -92,13 +94,13 @@ target_link_libraries(UGECore
         RmlUi::Debugger
         glm::glm               # PRIVATE: glm is no longer exposed via UGECore public headers
         box2d                  # PRIVATE: Box2D types confined to PhysicsLayer.cpp via PIMPL
+        physfs-static          # One engine-owned PhysicsFS instance, accessed through provider bridges.
     PUBLIC
         sol2::sol2
         lua_static             # PUBLIC: sol2 public headers include lua.h directly
         SDL3_image::SDL3_image # PUBLIC: before SDL3 so the static image archive's
                                # references to SDL3 core symbols resolve (consumer→provider order)
         SDL3::SDL3             # PUBLIC so SDL3/SDL_main.h is visible in main.cpp
-        physfs-static          # PUBLIC: PhysFSLayer.h includes physfs.h directly
 )
 
 

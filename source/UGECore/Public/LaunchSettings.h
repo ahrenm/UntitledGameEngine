@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 // ── MountPoint ────────────────────────────────────────────────────────────────
 // Describes a real filesystem path and its virtual filesystem mount point.
@@ -40,9 +41,10 @@ struct LaunchSettings
     float       PhysicsPixelsPerMeter   = 100.0f;  // world pixels per Box2D metre
     float       PhysicsDefaultGravityX  = 0.0f;   // m/s²
     float       PhysicsDefaultGravityY  = -9.81f; // m/s²  (negative = downward in Y-up)
-    const char* ExecutablePath          = nullptr;  // argv[0] — required by PhysFSLayer
+    const char* ExecutablePath          = nullptr;  // argv[0] — required by AssetLayer
     std::string InitScript              = "assets/lua/initApp.lua"; // Executed at end of Create()
     std::vector<MountPoint> MountPoints;            // Virtual filesystem mount configuration
     std::vector<std::string> Modules;               // Platform-independent module names to load at startup
+    std::unordered_map<std::string, std::string> CoreOverrides; // Core slot -> registered provider
 };
 

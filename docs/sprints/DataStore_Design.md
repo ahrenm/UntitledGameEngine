@@ -8,7 +8,7 @@
 
 ## 1. Motivation
 
-The current [`UGEDataLayer`](../source/UGECore/Public/Layers/UGEDataLayer.h) hosts **three** separate stores:
+The current [`UGEDataLayer`](../../source/UGECore/Public/Layers/UGEDataLayer.h) hosts **three** separate stores:
 
 | Slot        | Type                                                                 | Semantics                                  |
 |-------------|----------------------------------------------------------------------|--------------------------------------------|
@@ -229,8 +229,8 @@ struct TagHash  { std::size_t operator()(const Tag& T) const noexcept { return T
 ```
 
 - Keys remain **dotted strings** (`"ui.console.visible"`), so existing `constexpr TAG_*` /
-  `KEY_*` constants (e.g. [`PlatformerStateTags.h`](../source/GamePlugins/DemoGame/Platformer/PlatformerStateTags.h),
-  [`PhysicsTypes.h`](../source/UGECore/Public/Physics/PhysicsTypes.h)) need **no changes**.
+  `KEY_*` constants (e.g. [`PlatformerStateTags.h`](../../source/GamePlugins/DemoGame/Platformer/PlatformerStateTags.h),
+  [`PhysicsTypes.h`](../../source/UGECore/Public/Physics/PhysicsTypes.h)) need **no changes**.
 - `DataStore` uses `unordered_map<Tag, DataEntry, TagHash>` so lookups reuse the cached hash
   instead of re-hashing the string each access.
 
@@ -286,7 +286,7 @@ private:
 };
 ```
 
-[`TileWorld`](../source/GamePlugins/DemoGame/Platformer/TileWorld.cpp) migrates from
+[`TileWorld`](../../source/GamePlugins/DemoGame/Platformer/TileWorld.cpp) migrates from
 `Data.GetRows("platformerMap", "tiles")` to
 `store.RowsView("platformerMap.tiles")` and iterates `for (auto Row : view)`.
 
@@ -335,7 +335,7 @@ private:
 - `SubscriptionRegistry` absorbs the per-key subscription list from
   [`RuntimeStore`](../source/UGECore/Private/Layers/DataStores/RuntimeStore.cpp) **and** the
   prefix subscription list from
-  [`UGEDataLayer`](../source/UGECore/Private/Layers/UGEDataLayer.cpp), unifying notify dispatch
+  [`UGEDataLayer`](../../source/UGECore/Private/Layers/UGEDataLayer.cpp), unifying notify dispatch
   in one place. No more `m_onNotify` cross-wiring.
 - `Compact()` performs `rehash(0)` / bucket shrink and drops tombstoned rows so long-lived
   sessions with heavy transient churn don't fragment.
@@ -399,14 +399,14 @@ DATA_BIND_LOCAL_STRING(Binding, Key, Member [, Target])
 
 ## 10. File Plan
 
-**New** (`source/UGECore/Public/Layers/DataStores/`):
+**New** (`../../source/UGECore/Public/Layers/DataStores`):
 `Tag.h`, `DataValue.h`, `DataMeta.h`, `DataEntry.h`, `DataStore.h`,
 `SubscriptionRegistry.h`, `DataSerializer.h`, `DatasetLoader.h`
-(+ matching `.cpp` in `source/UGECore/Private/Layers/DataStores/`).
+(+ matching `.cpp` in `../../source/UGECore/Private/Layers/DataStores`).
 
 **Rewritten**:
-[`UGEDataLayer.h`](../source/UGECore/Public/Layers/UGEDataLayer.h) /
-[`UGEDataLayer.cpp`](../source/UGECore/Private/Layers/UGEDataLayer.cpp) — single `Store`,
+[`UGEDataLayer.h`](../../source/UGECore/Public/Layers/UGEDataLayer.h) /
+[`UGEDataLayer.cpp`](../../source/UGECore/Private/Layers/UGEDataLayer.cpp) — single `Store`,
 `DataBinding`, `DATA_BIND*` macros, Lua bridge, `Update()` queue drain.
 
 **Deleted**:
@@ -414,13 +414,13 @@ DATA_BIND_LOCAL_STRING(Binding, Key, Member [, Target])
 
 **Consumers migrated** (see task briefs): `AnimationControllerBase`, `TileWorld`,
 `WindowViewModel`, Platformer (`PlatformerCharacter`, tags), LuaTests, TeaPot, StateAssets,
-plus `assets/lua/tickingTest.lua` and `assets/ui/lua_tests.rml` snippet strings.
+plus `../../assets/lua/tickingTest.lua` and `../../assets/ui/lua_tests.rml` snippet strings.
 
 ---
 
 ## 11. Acceptance Criteria (all tasks)
 
-- Builds clean via the MinGW workflow in `AGENTS.md` (`cmake --build …\cmake-build-debug --target all`).
+- Builds clean via the MinGW workflow in `../../AGENTS.md` (`cmake --build …\cmake-build-debug --target all`).
 - **Behaviour parity**:
   - Save/Load round-trips all `Serialize==true` entries (was `State`).
   - Dataset scalar reads and tile rows produce identical world geometry.

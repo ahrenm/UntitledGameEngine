@@ -22,7 +22,7 @@ The project is organized into three broad subsystems:
 2. **UGECore** (`source/UGECore/`) — The core engine library (shared DLL `libUGECore.dll`).
    Contains:
    - Base classes (`AppLayer`, `SceneObject`, `ViewModel`, `GameObjectBase`)
-   - Core layers (`LoggingLayer`, `PhysFSLayer`, `UGEDataLayer`, `SDLLayer`,
+   - Core layers (`LoggingLayer`, `AssetLayer`, `UGEDataLayer`, `SDLLayer`,
      `SceneManagerLayer`, `PhysicsLayer`, `LuaLayer`, `RmlUILayer`)
    - Static registries (`LayerRegistry`, `SceneRegistry`, `ViewModelRegistry`)
    - Shared components (sprite system, animation controller, box collision,
@@ -40,7 +40,7 @@ The project is organized into three broad subsystems:
 
 **Underpinning all**: The **Assets & Data** systems provide binary resources (textures,
 animations, 3D models) and arbitrary TOML data tables (game config, tile maps, entity
-properties). Both are loaded through the virtual filesystem (`PhysFSLayer`) at runtime —
+properties). Both are loaded through the virtual filesystem (`AssetLayer`) at runtime —
 see [AssetSystem.md](../systems/AssetSystem.md) and [DataStore.md](../systems/DataStore.md).
 
 ---
@@ -85,7 +85,7 @@ see [AssetSystem.md](../systems/AssetSystem.md) and [DataStore.md](../systems/Da
          │ - textures   │ │ - tile maps  │ │ - overrides │
          │ - 3D models  │ │ - config     │ │ - dev files │
          └──────────────┘ └──────────────┘ └─────────────┘
-         (Assets & Data System — accessed via PhysFSLayer VFS)
+         (Assets & Data System — accessed via AssetLayer VFS)
 ```
 
 ---
@@ -99,7 +99,7 @@ main.cpp
   +-- UGEApplication::Create()   → factory returning std::expected; owns all subsystems
         +-- [Core Layers (auto-instantiated via LayerRegistry, by load order)]
         +-- LoggingLayer (1)      → owns the log-line buffer; must be pushed first
-        +-- PhysFSLayer (2)       → virtual filesystem (assets.pak + OVERRIDE/assets/)
+        +-- AssetLayer (2)       → virtual filesystem (assets.pak + OVERRIDE/assets/)
         +-- UGEDataLayer (3)      → unified metadata-driven DataStore; pushed by default
         +-- SDLLayer (4)          → window, renderer, background texture, event loop, 2-D camera
         +-- SceneManagerLayer (4.05) → owns the active Scene; only one at a time

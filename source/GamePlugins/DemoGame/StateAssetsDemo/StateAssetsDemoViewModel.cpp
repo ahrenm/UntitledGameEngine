@@ -13,7 +13,7 @@ void StateAssetsDemoViewModel::RegisterWith(Rml::Context* Context, const char* M
     SetContext(Context);
 
     // ── Load sample text from virtual filesystem ──────────────────────────────
-    if (auto* FS = GetPhysFSLayer())
+    if (auto* FS = GetAssetLayer())
     {
         auto Bytes = FS->ReadFile("assets/Text/sampleText.txt");
         if (!Bytes.empty())
@@ -23,7 +23,7 @@ void StateAssetsDemoViewModel::RegisterWith(Rml::Context* Context, const char* M
     }
     else
     {
-        m_sampleText = "(PhysFSLayer unavailable)";
+        m_sampleText = "(AssetLayer unavailable)";
     }
 
     auto Ctor = Context->CreateDataModel(ModelName);

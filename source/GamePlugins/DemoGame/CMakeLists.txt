@@ -36,7 +36,7 @@ target_include_directories(DemoGame
         "${CMAKE_CURRENT_SOURCE_DIR}/StateAssetsDemo"
 )
 
-# UGECore is PUBLIC so its transitive deps (RmlUi, SDL3, sol2, PhysFS, Lua)
+# UGECore is PUBLIC so its transitive deps (RmlUi headers, SDL3, sol2, Lua)
 # are also available to DemoGame sources without re-listing them here.
 # UIWindows provides the window ViewModel infrastructure.
 # Strip the MinGW "lib" prefix so the output is DemoGame.dll, not libDemoGame.dll

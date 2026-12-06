@@ -7,7 +7,7 @@
 std::expected<Sprite, std::string>
 Sprite::Load(const char* VirtualPath, int PaddingH, int PaddingV)
 {
-    auto Result = LoadTextureFromPhysFS(VirtualPath);
+    auto Result = LoadTextureFromAssets(VirtualPath);
     if (!Result)
         return std::unexpected(Result.error());
 

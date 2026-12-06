@@ -11,7 +11,7 @@ SpriteSheet::Load(const char* VirtualPath, int FrameW, int FrameH,
     if (FrameW <= 0 || FrameH <= 0)
         return std::unexpected(std::string("SpriteSheet: FrameW and FrameH must be > 0"));
 
-    auto Result = LoadTextureFromPhysFS(VirtualPath);
+    auto Result = LoadTextureFromAssets(VirtualPath);
     if (!Result)
         return std::unexpected(Result.error());
 

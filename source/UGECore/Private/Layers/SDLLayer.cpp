@@ -1,6 +1,6 @@
 ﻿#include <Layers/SDLLayer.h>
 #include <Layers/LoggingLayer.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <Render/Renderer2D.h>
 #include <ServiceLocator.h>
 #include <UGEApplication.h>
@@ -134,7 +134,7 @@ void SDLLayer::ResizeToTexture(int Width, int Height) const
 
 std::expected<void, std::string> SDLLayer::SetBackground(const char* VirtualPath)
 {
-    auto Result = LoadTextureFromPhysFS(VirtualPath);
+    auto Result = LoadTextureFromAssets(VirtualPath);
     if (!Result) return std::unexpected(Result.error());
 
     m_bgTexture = std::move(*Result);
@@ -283,16 +283,16 @@ void SDLLayer::RegisterWithServiceLocator()
 
 // ── Free helpers ──────────────────────────────────────────────────────────────
 std::expected<GpuTexture, std::string>
-LoadTextureFromPhysFS(const char* Path)
+LoadTextureFromAssets(const char* Path)
 {
     auto* Device = ServiceLocator::Get<SDLLayer>().Device();
     if (!Device)
-        return std::unexpected(std::string("LoadTextureFromPhysFS: no GPU device"));
+        return std::unexpected(std::string("LoadTextureFromAssets: no GPU device"));
 
-    auto& Physfs = ServiceLocator::Get<PhysFSLayer>();
-    SDL_IOStream* Io = Physfs.OpenAsIOStream(Path);
+    auto& assets = ServiceLocator::Get<AssetLayer>();
+    SDL_IOStream* Io = assets.OpenAsIOStream(Path);
     if (!Io)
-        return std::unexpected(std::format("PhysFS could not open: {}", Path));
+        return std::unexpected(std::format("AssetLayer could not open: {}", Path));
 
     // IMG_Load_IO decodes to an SDL_Surface (CPU pixels); closeio frees the stream.
     SDL_Surface* Surface = IMG_Load_IO(Io, /*closeio=*/true);
@@ -305,4 +305,10 @@ LoadTextureFromPhysFS(const char* Path)
         return std::unexpected(Texture.error());
 
     return std::move(*Texture);
+}
+
+std::expected<GpuTexture, std::string>
+LoadTextureFromPhysFS(const char* path)
+{
+    return LoadTextureFromAssets(path);
 }

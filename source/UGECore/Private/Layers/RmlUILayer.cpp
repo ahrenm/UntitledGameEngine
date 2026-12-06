@@ -1,6 +1,6 @@
 ﻿#include <Layers/RmlUILayer.h>
 #include <ServiceLocator.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <Layers/LoggingLayer.h>
 #include <Layers/UGEDataLayer.h>
 #include <Layers/SDLLayer.h>
@@ -158,7 +158,7 @@ void RmlUILayer::instantiateViewModel(std::string_view ModelName)
 
 void RmlUILayer::processFragments(Rml::ElementDocument* Doc)
 {
-    auto& Fs = ServiceLocator::Get<PhysFSLayer>();
+    auto& Fs = ServiceLocator::Get<AssetLayer>();
 
     Rml::ElementList Containers;
     Doc->QuerySelectorAll(Containers, "[data-fragment]");
@@ -233,7 +233,7 @@ void RmlUILayer::UnloadPage()
 // ── loadDocumentNow (private) ─────────────────────────────────────────────────
 void RmlUILayer::loadDocumentNow(const std::string& VirtualPath)
 {
-    auto& Fs = ServiceLocator::Get<PhysFSLayer>();
+    auto& Fs = ServiceLocator::Get<AssetLayer>();
     auto* DataLayer = ServiceLocator::TryGet<UGEDataLayer>();
 
     m_activeDocumentSlug = NormalizeDocumentSlug(VirtualPath);

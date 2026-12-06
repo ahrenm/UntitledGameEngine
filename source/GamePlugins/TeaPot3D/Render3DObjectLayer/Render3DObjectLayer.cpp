@@ -5,7 +5,7 @@
 #include <Render3DObjectLayer/Render3DObjectLayer.h>
 #include <Render3DObjectLayer/PhysFSMaterialReader.hpp>
 #include <Layers/SDLLayer.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <ServiceLocator.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -26,7 +26,7 @@ namespace
     SDL_GPUShader* LoadShader(SDL_GPUDevice* Device, const char* VirtualPath,
                               SDL_GPUShaderStage Stage, Uint32 NumUniformBuffers)
     {
-        auto* Physfs = ServiceLocator::TryGet<PhysFSLayer>();
+        auto* Physfs = ServiceLocator::TryGet<AssetLayer>();
         if (!Physfs) return nullptr;
         std::vector<std::byte> Code = Physfs->ReadFile(VirtualPath);
         if (Code.empty()) return nullptr;
@@ -278,10 +278,10 @@ void Render3DObjectLayer::Draw(float /*deltaTime*/)
 // ── loadModelNow ──────────────────────────────────────────────────────────────
 void Render3DObjectLayer::loadModelNow(const std::string& VirtualPath)
 {
-    auto* physfs = ServiceLocator::TryGet<PhysFSLayer>();
+    auto* physfs = ServiceLocator::TryGet<AssetLayer>();
     if (!physfs)
     {
-        Log("[Render3D] LoadModel: PhysFSLayer not available");
+        Log("[Render3D] LoadModel: AssetLayer not available");
         return;
     }
 

@@ -105,6 +105,20 @@ std::expected<LaunchSettings, std::string> LoadLaunchSettingsFromAppDirectory()
         settings.Modules = std::move(*modules);
     }
 
+    if (const auto* node = config.get("CoreOverrides"))
+    {
+        const auto* overrides = node->as_table();
+        if (!overrides)
+            return std::unexpected("UGESettings.toml: CoreOverrides must be a table");
+        for (const auto& [key, value] : *overrides)
+        {
+            const auto provider = value.value<std::string>();
+            if (key.str().empty() || !provider || provider->empty())
+                return std::unexpected("UGESettings.toml: CoreOverrides requires non-empty slot names and string providers");
+            settings.CoreOverrides.emplace(std::string(key.str()), *provider);
+        }
+    }
+
     return settings;
 }
 

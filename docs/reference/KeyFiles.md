@@ -36,7 +36,11 @@ Related: [architecture/Overview.md](../architecture/Overview.md) · [../README.m
 | File | Purpose |
 |---|---|
 | `source/UGECore/Public/Layers/LoggingLayer.h` | Application-wide log buffer; `MakeSink()` / `onLog` / `BindLogData()` / `Clear()`. |
-| `source/UGECore/Public/Layers/PhysFSLayer.h` | Virtual filesystem wrapper; `Mount`, `ReadFile`, `Exists`, `ListFiles`, `OpenAsIOStream`. |
+| `source/UGECore/Public/Layers/AssetLayer.h` | Backend-neutral asset API; shared service registration and Lua extraction binding. |
+| `source/UGECore/Public/Layers/PhysFSAssetLayer.h` | Default PhysicsFS provider; subclass to register custom formats before configured mounts. |
+| `source/UGECore/Public/Layers/PhysFSLayer.h` | Legacy consuming alias for `AssetLayer`. |
+| `source/UGECore/Public/AssetFileInterface.h` | RmlUi adapter using the selected asset provider's SDL streams. |
+| `tests/assets/run.ps1` | Explicit full build and asset integration tests with a custom-format plugin DLL. |
 | `source/UGECore/Public/Layers/UGEDataLayer.h` | Unified metadata-driven `DataStore` (`Store` member); `Save`/`Load`; `DataBinding` RAII; `DATA_BIND*` macros; Lua `Data.*` bridge. |
 | `source/UGECore/Public/Layers/DataStores/DataStore.h` | Core `DataStore` API + `RowsView`/`Row` iteration. |
 | `source/UGECore/Public/Layers/DataStores/DataValue.h` | Type-erased `DataValue`; `ValueConverter` + registry; `MakeDataValueFromToml`. |

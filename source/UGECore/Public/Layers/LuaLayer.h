@@ -46,7 +46,7 @@ public:
     std::expected<void, std::string> Execute(std::string_view Code);
 
     // Read a script from the PhysFS VFS and execute it.
-    // Requires PhysFSLayer to be registered with ServiceLocator.
+    // Requires AssetLayer to be registered with ServiceLocator.
     std::expected<void, std::string> ExecuteFile(const char* VirtualPath);
 
     // Direct access to the Lua state — use to register C++ types / functions.

@@ -19,8 +19,9 @@ public:
     virtual void Draw(float /*deltaTime*/) {}
 
       // Called after the layer is pushed into the application's layer stack.
-    // Override in derived classes to register the concrete type with ServiceLocator.
-    // Base implementation does nothing (only base AppLayer type is registered).
+    // Override to register the service type with ServiceLocator. Abstract service
+    // layers may finalize this hook so all implementations register the interface.
+    // Base implementation does nothing.
     virtual void RegisterWithServiceLocator() {}
 
 protected:

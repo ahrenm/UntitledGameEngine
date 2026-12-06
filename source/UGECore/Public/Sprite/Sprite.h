@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include <Layers/SDLLayer.h>   // GpuTexture, LoadTextureFromPhysFS
+#include <Layers/SDLLayer.h>   // GpuTexture, LoadTextureFromAssets
 #include <Render/GpuTexture.h>
 #include <expected>
 #include <string>
@@ -36,7 +36,7 @@ public:
     Sprite& operator=(Sprite&&)      = default;
 
     // Load a sprite from the PhysFS virtual filesystem.
-    // The GPU device and PhysFSLayer are resolved internally via ServiceLocator.
+    // The GPU device and AssetLayer are resolved internally via ServiceLocator.
     // PaddingH / PaddingV : destination-rect inset applied at draw time (pixels
     //                       in screen space).  The source is sampled at full size.
     // Returns an error string on failure.

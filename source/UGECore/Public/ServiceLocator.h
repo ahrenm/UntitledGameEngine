@@ -12,7 +12,7 @@
 //
 // Usage:
 //   ServiceLocator::Provide(&myPhysFS);
-//   auto& fs = ServiceLocator::Get<PhysFSLayer>();
+//   auto& fs = ServiceLocator::Get<AssetLayer>();
 //   ServiceLocator::Clear();  // on shutdown
 //
 class ServiceLocator

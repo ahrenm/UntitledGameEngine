@@ -23,7 +23,7 @@ class DatasetLoader
 {
 public:
     // Load every *.toml file under DirVfsPath (default "assets/DATA") into Store.
-    // Uses PhysFSLayer via the ServiceLocator; logs progress and per-file errors.
+    // Uses AssetLayer via the ServiceLocator; logs progress and per-file errors.
     // Returns the number of dataset files successfully loaded.
     static int LoadAll(DataStore& Store, const std::string& DirVfsPath = "assets/DATA");
 

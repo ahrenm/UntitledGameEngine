@@ -19,16 +19,25 @@ std::expected<std::unique_ptr<UGEApplication>, std::string>
 UGEApplication::Create(int Argc, char* Argv[], LaunchSettings LaunchConfig)
 {
     Settings = std::move(LaunchConfig);
+    if (!Settings.ExecutablePath && Argc > 0 && Argv)
+        Settings.ExecutablePath = Argv[0];
+
+    // Validate all selections before constructing any layers or opening resources.
+    auto plan = LayerRegistry::Instance().Resolve(Settings.CoreOverrides);
+    if (!plan) return std::unexpected(plan.error());
 
     auto App = std::unique_ptr<UGEApplication>(new UGEApplication());
 
     // BASE UGECore LAYERS
-    // LoggingLayer | PhysFSLayer (virtual file system) | UGEDataLayer| SDLLayer | LUALayer| RmlUILayer
+    // LoggingLayer | AssetLayer (virtual file system) | UGEDataLayer| SDLLayer | LUALayer| RmlUILayer
 
     // ── Push all registered layers in load order ─────────────────────────
-    for (const auto& Name : LayerRegistry::Instance().Names())
+    for (const auto& layer : *plan)
     {
-        auto Result = LayerRegistry::Instance().Create(Name);
+        if (layer.name != layer.factoryName)
+            if (auto* logging = ServiceLocator::TryGet<LoggingLayer>())
+                logging->Log("Core override: " + layer.name + " -> " + layer.factoryName);
+        auto Result = LayerRegistry::Instance().Create(layer.factoryName);
         if (!Result) return std::unexpected(Result.error());
         App->pushLayer(std::move(*Result));
     }

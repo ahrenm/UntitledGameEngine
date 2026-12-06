@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include <Layers/SDLLayer.h>   // GpuTexture, LoadTextureFromPhysFS
+#include <Layers/SDLLayer.h>   // GpuTexture, LoadTextureFromAssets
 #include <Render/GpuTexture.h>
 #include <expected>
 #include <string>
@@ -33,7 +33,7 @@ public:
     SpriteSheet& operator=(SpriteSheet&&)      = default;
 
     // Load a sprite sheet from the PhysFS virtual filesystem.
-    // Both the renderer and PhysFSLayer are resolved internally via ServiceLocator.
+    // Both the renderer and AssetLayer are resolved internally via ServiceLocator.
     // FrameW / FrameH   : pixel dimensions of one frame in the source texture.
     //                     Frames are packed with no gaps — the grid is computed
     //                     purely from texture size / frame size.

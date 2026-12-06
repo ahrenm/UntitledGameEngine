@@ -29,15 +29,15 @@
 // Use DATA_BIND / DATA_BIND_LOCAL_FLOAT / DATA_BIND_LOCAL_STRING for reactive
 // bindings; use Store.SubscribePrefix for prefix watching.
 //
-// Load order: 3 — must follow PhysFSLayer (2) as Create() scans assets/DATA/ via PhysFS.
+// Load order: 3 — must follow AssetLayer (2) as Create() scans assets/DATA/ via PhysFS.
 class UGEDataLayer : public AppLayer, public IScriptableObject
 {
 public:
     REGISTER_LAYER("ude-data", 3.0f, UGEDataLayer)
 
     // ── Factory ───────────────────────────────────────────────────────────────
-    // Creates the layer and immediately scans assets/DATA/ via PhysFSLayer,
-    // loading all *.toml files into Store.  PhysFSLayer must be registered with
+    // Creates the layer and immediately scans assets/DATA/ via AssetLayer,
+    // loading all *.toml files into Store.  AssetLayer must be registered with
     // the ServiceLocator before calling Create().
     [[nodiscard]] static std::expected<std::unique_ptr<UGEDataLayer>, std::string> Create();
 

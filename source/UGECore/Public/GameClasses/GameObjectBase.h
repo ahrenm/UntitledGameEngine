@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "../Layers/LoggingLayer.h"
-#include "../Layers/PhysFSLayer.h"
+#include "../Layers/AssetLayer.h"
+#include "../Layers/PhysFSLayer.h" // Preserve the legacy type exposed by this header.
 #include "../Layers/UGEDataLayer.h"
 #include "../Layers/LuaLayer.h"
 #include "../Layers/SDLLayer.h"
@@ -29,7 +30,8 @@ public:
 
 protected:
     [[nodiscard]] static LoggingLayer*   GetLoggingLayer()   { return ServiceLocator::TryGet<LoggingLayer>(); }
-    [[nodiscard]] static PhysFSLayer*    GetPhysFSLayer()    { return ServiceLocator::TryGet<PhysFSLayer>(); }
+    [[nodiscard]] static AssetLayer*     GetPhysFSLayer()    { return GetAssetLayer(); }
+    [[nodiscard]] static AssetLayer*     GetAssetLayer()     { return ServiceLocator::TryGet<AssetLayer>(); }
     [[nodiscard]] static UGEDataLayer*   GetDataLayer()      { return ServiceLocator::TryGet<UGEDataLayer>(); }
     [[nodiscard]] static LuaLayer*       GetLuaLayer()       { return ServiceLocator::TryGet<LuaLayer>(); }
     [[nodiscard]] static SDLLayer*       GetSDLLayer()       { return ServiceLocator::TryGet<SDLLayer>(); }

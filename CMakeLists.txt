@@ -138,6 +138,7 @@ add_executable(untitled WIN32)
 add_subdirectory(source/UGECore)
 add_subdirectory(source/Application)
 add_subdirectory(source/GamePlugins)
+add_subdirectory(tests/assets)
 
 # Plugin DLLs are loaded dynamically at runtime, so keep explicit build dependencies
 # to ensure building untitled also builds the plugin DLLs.
@@ -147,7 +148,8 @@ add_dependencies(untitled UIWindows DemoGame TeaPot3D)
 # UGECore exposes it already, but the explicit include here is harmless insurance.
 target_include_directories(untitled PRIVATE "${rmlui_SOURCE_DIR}/Backends")
 
-# SDL3/physfs/lua/sol2 are pulled in transitively through UGECore (PUBLIC deps).
+# SDL3/lua/sol2 are pulled in transitively through UGECore (PUBLIC deps).
+# PhysicsFS is private to UGECore; plugins use PhysFSAssetLayer integration hooks.
 # RmlUi is PRIVATE in UGECore (to prevent duplicate-symbol errors in plugin DLLs), but
 # untitled.exe doesn't include RmlUi headers directly so no explicit link is needed.
 # Plugin DLLs (e.g. DemoGame.dll) are built separately and loaded explicitly at runtime

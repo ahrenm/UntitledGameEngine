@@ -1,7 +1,7 @@
 #include <Layers/DataStores/DatasetLoader.h>
 #include <Layers/DataStores/DataValue.h>
 #include "../../../Public/toml.hpp"
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <Layers/LoggingLayer.h>
 #include <ServiceLocator.h>
 
@@ -71,10 +71,10 @@ static void flattenTable(const toml::table& Table,
 
 bool DatasetLoader::LoadFile(DataStore& Store, const std::string& VfsPath)
 {
-    auto* Physfs = ServiceLocator::TryGet<PhysFSLayer>();
+    auto* Physfs = ServiceLocator::TryGet<AssetLayer>();
     if (!Physfs)
     {
-        logLoader("DatasetLoader::LoadFile — PhysFSLayer not available");
+        logLoader("DatasetLoader::LoadFile — AssetLayer not available");
         return false;
     }
 
@@ -103,10 +103,10 @@ bool DatasetLoader::LoadFile(DataStore& Store, const std::string& VfsPath)
 
 int DatasetLoader::LoadAll(DataStore& Store, const std::string& DirVfsPath)
 {
-    auto* Physfs = ServiceLocator::TryGet<PhysFSLayer>();
+    auto* Physfs = ServiceLocator::TryGet<AssetLayer>();
     if (!Physfs)
     {
-        logLoader("DatasetLoader::LoadAll — PhysFSLayer not available");
+        logLoader("DatasetLoader::LoadAll — AssetLayer not available");
         return 0;
     }
 

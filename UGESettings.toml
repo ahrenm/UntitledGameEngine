@@ -3,6 +3,10 @@ WindowWidth = 1600
 WindowHeight = 1200
 InitScript = "assets/lua/initApp.lua"
 
+# Optional: select a plugin provider registered with REGISTER_LAYER_OVERRIDE.
+#[CoreOverrides]
+#assets = "game-assets"
+
 [Modules]
 # Platform-independent module names (platform suffix determined automatically)
 Load = ["UIWindows", "DemoGame", "TeaPot3D"]

@@ -1,6 +1,6 @@
 ﻿#include <Render/Renderer2D.h>
 #include <Render/GpuTexture.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <ServiceLocator.h>
 #include <format>
 #include <utility>
@@ -25,7 +25,7 @@ namespace
     LoadShader(SDL_GPUDevice* Device, const char* VirtualPath, SDL_GPUShaderStage Stage,
                Uint32 NumSamplers, Uint32 NumUniformBuffers)
     {
-        auto& Physfs = ServiceLocator::Get<PhysFSLayer>();
+        auto& Physfs = ServiceLocator::Get<AssetLayer>();
         std::vector<std::byte> Code = Physfs.ReadFile(VirtualPath);
         if (Code.empty())
             return std::unexpected(std::format("Renderer2D: could not read shader '{}'", VirtualPath));

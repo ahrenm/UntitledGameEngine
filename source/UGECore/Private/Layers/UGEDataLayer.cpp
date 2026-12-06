@@ -1,7 +1,7 @@
 #include <Layers/UGEDataLayer.h>
 #include <Layers/DataStores/DatasetLoader.h>
 #include <Layers/DataStores/DataValue.h>
-#include <Layers/PhysFSLayer.h>
+#include <Layers/AssetLayer.h>
 #include <Layers/LoggingLayer.h>
 #include <ServiceLocator.h>
 #include <format>
@@ -18,9 +18,9 @@ std::expected<std::unique_ptr<UGEDataLayer>, std::string> UGEDataLayer::Create()
 {
     auto Layer = std::unique_ptr<UGEDataLayer>(new UGEDataLayer());
 
-    auto* Physfs = ServiceLocator::TryGet<PhysFSLayer>();
+    auto* Physfs = ServiceLocator::TryGet<AssetLayer>();
     if (!Physfs)
-        return std::unexpected("UGEDataLayer::Create — PhysFSLayer is not registered");
+        return std::unexpected("UGEDataLayer::Create — AssetLayer is not registered");
 
     // Populate Store from every *.toml under assets/DATA/ (Source = TomlDataset).
     DatasetLoader::LoadAll(Layer->Store, "assets/DATA");
