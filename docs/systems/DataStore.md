@@ -125,3 +125,16 @@ for (const auto& Row : layer.Store.RowsView("platformerMap.tiles")) {
 
 For the Lua-facing `Data.*` table, see [LuaApiReference.md](../reference/LuaApiReference.md).
 
+## Frame profiling data
+
+With `UGE_ENABLE_PROFILING=ON`, the main loop publishes transient float-millisecond timings
+under `UGE.Profiling.Layers`. Indexed rows carry `Name`, `FactoryName`, `LoadOrder`,
+`CurrentUpdateTimeMs`, `CurrentDrawTimeMs`, `MaxUpdateTimeMs`, and `MaxDrawTimeMs`.
+`CurrentFrameTimeMs` and `MaxFrameTimeMs` are non-indexed totals directly under the same prefix.
+Use `Store.RowsView("UGE.Profiling.Layers")` to enumerate layers. No profiling keys are created
+by a build with profiling disabled. The SDL overlay is controlled separately by the transient
+integer `UGE.Profiling.bShowLayerStats`: `0` (default) hides it, `1` shows it. F11 toggles this
+value, and its `DATA_BIND` subscription keeps the SDL layer's local member synchronized.
+Hiding the overlay leaves timing capture active. See [FrameLoop.md](../architecture/FrameLoop.md#optional-cpu-profiling)
+for capture boundaries and notification order.
+

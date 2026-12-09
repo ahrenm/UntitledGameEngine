@@ -1,8 +1,10 @@
 ﻿#pragma once
 #include "AppLayer.h"
 #include "../IScriptableObject.h"
+#include "../IEventHandler.h"
 #include "../LayerRegistry.h"
 #include "../Camera2D.h"
+#include "UGEDataLayer.h"
 #include <Render/GpuTexture.h>
 #include <SDL3/SDL.h>
 #include <expected>
@@ -11,6 +13,7 @@
 #include <string>
 
 class Renderer2D;
+class ProfilingOverlay;
 
 
 // ── RAII deleters ─────────────────────────────────────────────────────────────
@@ -43,7 +46,7 @@ LoadTextureFromPhysFS(const char* Path);
 
 // ── SDLLayer ──────────────────────────────────────────────────────────────────
 // Load order: 4 — must follow UGEDataLayer (3).
-class SDLLayer : public AppLayer, public IScriptableObject
+class SDLLayer : public AppLayer, public IScriptableObject, public IEventHandler
 {
 public:
     REGISTER_LAYER("sdl", 4.0f, SDLLayer)
@@ -114,13 +117,16 @@ public:
     // when the window is minimized (IsFrameActive() == false).
     void BeginFrame();
 
-    // Submit the frame's command buffer — called by Application::Run() after the
-    // per-layer Draw() pass.
+    // Composite the optional profiling overlay, then submit the frame's command
+    // buffer after every layer's Draw() pass.
     void EndFrame();
 
     // ── AppLayer ──────────────────────────────────────────────────────────────
     void Update() override; // polls events
     void Draw(float deltaTime) override; // blits the background texture
+
+    // Profiling builds toggle the stats panel on an unconsumed F11 key press.
+    bool HandleEvent(SDL_Event& event) override;
 
     // ── IScriptableObject ─────────────────────────────────────────────────────
     // Registers the "SDL" Lua table with the following functions:
@@ -134,9 +140,14 @@ public:
 
 private:
     SDLLayer() = default;
+    void bindProfilingStats();
     UniqueWindow   m_window;
     SDL_GPUDevice* m_device = nullptr;   // owned; released in dtor after window detach
     std::unique_ptr<Renderer2D> m_renderer2D;  // owned; built in Create()
+    // Null when profiling is compiled out; stable layout for all plugin consumers.
+    std::unique_ptr<ProfilingOverlay> m_profilingOverlay;
+    int            m_showLayerStats = 0; // DataLayer switch: 0 = hidden, 1 = shown.
+    DataBinding    m_layerStatsBinding;
     GpuTexture     m_bgTexture;
     bool           m_sdlInit  = false;
     bool           m_running  = true;

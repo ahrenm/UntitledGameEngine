@@ -9,6 +9,11 @@
 #include <ranges>
 #include <utility>
 
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+#include "Profiling/FrameProfiler.h"
+#include <Layers/UGEDataLayer.h>
+#endif
+
 
 
 // Static definition
@@ -39,7 +44,7 @@ UGEApplication::Create(int Argc, char* Argv[], LaunchSettings LaunchConfig)
                 logging->Log("Core override: " + layer.name + " -> " + layer.factoryName);
         auto Result = LayerRegistry::Instance().Create(layer.factoryName);
         if (!Result) return std::unexpected(Result.error());
-        App->pushLayer(std::move(*Result));
+        App->pushLayer(std::move(*Result), layer.name, layer.factoryName, layer.loadOrder);
     }
 
     // ── Fetch core observer pointer used by Run() ──────────────────────────────
@@ -51,8 +56,8 @@ UGEApplication::Create(int Argc, char* Argv[], LaunchSettings LaunchConfig)
 
     // ── Register all IScriptableObjects with LuaLayer ────────────────────────
     if (luaLayer)
-        for (auto& Layer : App->m_layers)
-            if (auto* Scriptable = dynamic_cast<IScriptableObject*>(Layer.get()))
+        for (auto& entry : App->m_layers)
+            if (auto* Scriptable = dynamic_cast<IScriptableObject*>(entry.layer.get()))
                 luaLayer->Register(Scriptable);
 
     // ── Event handler ─────────────────────────────────────────────────────────
@@ -78,6 +83,12 @@ void UGEApplication::Run()
 {
     //TODO: consider moving target FPS to launch settings/datastore
     constexpr Uint64 TARGET_FRAME_NS = 1'000'000'000ULL / 30; // ~33.33 ms
+
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    auto* dataLayer = ServiceLocator::TryGet<UGEDataLayer>();
+    FrameProfiler profiler(m_layers, dataLayer ? &dataLayer->Store : nullptr);
+#endif
+    // Initialize the schedule after seeding profiling metadata and notifications.
     Uint64 NextFrame = SDL_GetTicksNS();
     Uint64 LastFrame = NextFrame;
 
@@ -95,13 +106,25 @@ void UGEApplication::Run()
             if (NextFrame < Now)
                 NextFrame = Now + TARGET_FRAME_NS;
 
-            for (auto& Layer : m_layers)
-                Layer->Update();
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+            profiler.BeginFrame();
+            profiler.UpdateLayers(m_layers);
+#else
+            for (auto& entry : m_layers)
+                entry.layer->Update();
+#endif
 
             m_sdlLayer->BeginFrame();
-            for (auto& Layer : m_layers)
-                Layer->Draw(deltaTime);
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+            profiler.DrawLayers(m_layers, deltaTime);
+#else
+            for (auto& entry : m_layers)
+                entry.layer->Draw(deltaTime);
+#endif
             m_sdlLayer->EndFrame();
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+            profiler.EndFrame();
+#endif
         }
         else
         {
@@ -112,8 +135,8 @@ void UGEApplication::Run()
 
 void UGEApplication::dispatchEvent(SDL_Event& Event)
 {
-    for (auto& Layer : m_layers | std::views::reverse)
-        if (auto* Handler = dynamic_cast<IEventHandler*>(Layer.get()))
+    for (auto& entry : m_layers | std::views::reverse)
+        if (auto* Handler = dynamic_cast<IEventHandler*>(entry.layer.get()))
             if (Handler->HandleEvent(Event))
                 return;
 }

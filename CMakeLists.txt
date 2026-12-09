@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 project(untitled)
 
 set(CMAKE_CXX_STANDARD 23)
+option(UGE_ENABLE_PROFILING "Capture per-layer CPU frame timings in the DataStore" OFF)
 
 # Fetch SDL3 automatically
 include(FetchContent)
@@ -139,6 +140,7 @@ add_subdirectory(source/UGECore)
 add_subdirectory(source/Application)
 add_subdirectory(source/GamePlugins)
 add_subdirectory(tests/assets)
+add_subdirectory(tests/profiling)
 
 # Plugin DLLs are loaded dynamically at runtime, so keep explicit build dependencies
 # to ensure building untitled also builds the plugin DLLs.

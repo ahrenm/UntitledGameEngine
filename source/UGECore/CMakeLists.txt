@@ -7,6 +7,8 @@ add_library(UGECore SHARED
     "${rmlui_SOURCE_DIR}/Backends/RmlUi_Platform_SDL.cpp"
     "${rmlui_SOURCE_DIR}/Backends/RmlUi_Renderer_SDL_GPU.cpp"
         Private/UGEApplication.cpp
+    Private/Profiling/FrameProfiler.cpp
+    Private/Profiling/ProfilingOverlay.cpp
     Private/ServiceLocator.cpp
     Private/AssetFileInterface.cpp
     Private/Layers/AppLayer.cpp
@@ -54,6 +56,9 @@ add_library(UGECore SHARED
 
 # Strip the MinGW "lib" prefix so the output is UGECore.dll, not libUGECore.dll
 set_target_properties(UGECore PROPERTIES PREFIX "")
+
+# Private: profiling does not change public class layouts or plugin ABI.
+target_compile_definitions(UGECore PRIVATE UGE_ENABLE_PROFILING=$<BOOL:${UGE_ENABLE_PROFILING}>)
 
 # Public/ is the include root — consumers use #include <Layers/RmlUILayer.h> etc.
 # The RmlUi Backends/ path is PUBLIC because RmlUILayer.h includes backend headers directly.

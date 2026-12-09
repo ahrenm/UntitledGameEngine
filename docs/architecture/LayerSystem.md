@@ -14,7 +14,7 @@ Key files: [`AppLayer.h`](../../source/UGECore/Public/Layers/AppLayer.h),
 ## AppLayer
 
 Every subsystem derives from **`AppLayer`** (`Layers/AppLayer.h`) and is stored in
-`UGEApplication::m_layers`. The base class defines the frame-loop hooks `Update()` and
+`UGEApplication::m_layers` as an owned `LayerEntry`. The base class defines the frame-loop hooks `Update()` and
 `Draw(float deltaTime)` plus a protected `Log(std::string Msg)` helper that routes a message
 to `LoggingLayer` via `ServiceLocator` (no-ops gracefully if logging is not yet registered).
 Use `Log()` inside any layer implementation instead of touching `ServiceLocator` directly.
@@ -25,7 +25,7 @@ Use `Log()` inside any layer implementation instead of touching `ServiceLocator`
 
 `pushLayer<T>()` is the single idiom to add a layer. It:
 
-1. takes ownership of the layer (stored in `m_layers`),
+1. takes ownership of the layer and its resolved registry metadata (stored in `m_layers`),
 2. calls `Layer->RegisterWithServiceLocator()` (a virtual hook on `AppLayer`), and
 3. returns a raw **observer** pointer.
 
@@ -34,6 +34,14 @@ Registration is **fully delegated** to `RegisterWithServiceLocator()`; `pushLaye
 normally calls `ServiceLocator::Provide(this)` to register itself under its concrete type.
 `AssetLayer` finalizes this hook and provides `AssetLayer` explicitly, so consumers see the
 selected implementation through one shared service key.
+
+`LayerEntry` is present in every build and owns the `AppLayer` pointer, logical `name`,
+selected `factoryName`, and `loadOrder`. For an overridden core slot, `name` remains the core
+slot (for example `assets`) while `factoryName` identifies its selected provider. Strings are
+owned copies, so they outlive the temporary startup plan. `UGEApplication::Layers()` exposes
+a non-owning, read-only span of the live entries. Update, draw, script registration, reverse
+event dispatch, and reverse teardown all use these same entries. Timing state is separate
+and can be compiled out without removing the metadata or changing public layouts.
 
 ---
 

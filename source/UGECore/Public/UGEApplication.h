@@ -3,9 +3,12 @@
 #include "Layers/AppLayer.h"
 #include "Layers/SDLLayer.h"
 #include "ServiceLocator.h"
+#include "LayerEntry.h"
 #include <expected>
 #include <memory>
 #include <string>
+#include <span>
+#include <utility>
 #include <vector>
 
 class UGEApplication
@@ -23,21 +26,24 @@ public:
 
     void Run();
 
+    // Non-owning view; entries remain valid for this application's lifetime.
+    [[nodiscard]] std::span<const LayerEntry> Layers() const noexcept { return m_layers; }
+
 private:
     UGEApplication() = default;
 
     SDLLayer* m_sdlLayer = nullptr;
 
-    std::vector<std::unique_ptr<AppLayer>> m_layers;
+    std::vector<LayerEntry> m_layers;
 
     template<typename T>
-    T* pushLayer(std::unique_ptr<T> Layer)
+    T* pushLayer(std::unique_ptr<T> layer, std::string name, std::string factoryName, float loadOrder)
     {
-        T* Ptr = Layer.get();
-        m_layers.push_back(std::move(Layer));
+        T* ptr = layer.get();
+        m_layers.push_back({std::move(layer), std::move(name), std::move(factoryName), loadOrder});
         // Delegate all ServiceLocator registration to the layer itself.
-        Ptr->RegisterWithServiceLocator();
-        return Ptr;
+        ptr->RegisterWithServiceLocator();
+        return ptr;
     }
 
     // Dispatch an SDL event to all layers in reverse push order.

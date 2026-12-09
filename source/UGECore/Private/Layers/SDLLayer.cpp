@@ -7,6 +7,7 @@
 #include <SDL3_image/SDL_image.h>
 #include <format>
 #include <utility>
+#include "../Profiling/ProfilingOverlay.h"
 
 // ── SDLLayer::Create ──────────────────────────────────────────────────────────
 std::expected<std::unique_ptr<AppLayer>, std::string> SDLLayer::Create()
@@ -57,6 +58,11 @@ std::expected<std::unique_ptr<AppLayer>, std::string> SDLLayer::Create()
         return std::unexpected(std::format("Renderer2D::Create failed: {}", Renderer.error()));
     App->m_renderer2D = std::move(*Renderer);
     App->m_renderer2D->SetReferenceSize(RefW, RefH);
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    auto overlay = ProfilingOverlay::Create(App->m_device);
+    if (overlay) App->m_profilingOverlay = std::move(*overlay);
+    else App->Log(overlay.error());
+#endif
 
     if (auto* Log = ServiceLocator::TryGet<LoggingLayer>())
     {
@@ -71,8 +77,10 @@ std::expected<std::unique_ptr<AppLayer>, std::string> SDLLayer::Create()
 // ── SDLLayer lifecycle ────────────────────────────────────────────────────────
 SDLLayer::~SDLLayer()
 {
+    m_layerStatsBinding.Release();
     if (m_logFn) SDL_SetLogOutputFunction(nullptr, nullptr);
     // Release GPU-backed members before the device that owns them.
+    m_profilingOverlay.reset();
     m_bgTexture = GpuTexture{};
     m_renderer2D.reset();
     if (m_device)
@@ -91,18 +99,29 @@ SDLLayer::SDLLayer(SDLLayer&& other) noexcept
     : m_window(std::move(other.m_window))
     , m_device(std::exchange(other.m_device, nullptr))
     , m_renderer2D(std::move(other.m_renderer2D))
+    , m_profilingOverlay(std::move(other.m_profilingOverlay))
+    , m_showLayerStats(other.m_showLayerStats)
     , m_bgTexture(std::move(other.m_bgTexture))
     , m_sdlInit(std::exchange(other.m_sdlInit, false))
     , m_running(other.m_running)
     , m_refWidth(other.m_refWidth)
     , m_refHeight(other.m_refHeight)
     , m_logFn(std::move(other.m_logFn))
-{}
+{
+    // Subscriptions capture this, so recreate them for the destination object.
+    if (other.m_layerStatsBinding.IsActive())
+    {
+        other.m_layerStatsBinding.Release();
+        bindProfilingStats();
+    }
+}
 
 SDLLayer& SDLLayer::operator=(SDLLayer&& other) noexcept
 {
     if (this != &other) {
+        m_layerStatsBinding.Release();
         if (m_logFn) SDL_SetLogOutputFunction(nullptr, nullptr);
+        m_profilingOverlay.reset();
         m_bgTexture = GpuTexture{};
         m_renderer2D.reset();
         if (m_device)
@@ -116,6 +135,13 @@ SDLLayer& SDLLayer::operator=(SDLLayer&& other) noexcept
         m_window      = std::move(other.m_window);
         m_device      = std::exchange(other.m_device, nullptr);
         m_renderer2D  = std::move(other.m_renderer2D);
+        m_profilingOverlay = std::move(other.m_profilingOverlay);
+        m_showLayerStats = other.m_showLayerStats;
+        if (other.m_layerStatsBinding.IsActive())
+        {
+            other.m_layerStatsBinding.Release();
+            bindProfilingStats();
+        }
         m_bgTexture   = std::move(other.m_bgTexture);
         m_sdlInit     = std::exchange(other.m_sdlInit, false);
         m_running     = other.m_running;
@@ -222,6 +248,16 @@ void SDLLayer::BeginFrame()
 void SDLLayer::EndFrame()
 {
     if (!m_cmdBuf) return; // minimized or acquisition failed — nothing to submit
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    if (m_showLayerStats == 1 && m_profilingOverlay && m_renderer2D)
+        if (auto* data = ServiceLocator::TryGet<UGEDataLayer>())
+            if (auto result = m_profilingOverlay->Draw(data->Store, *m_renderer2D,
+                m_cmdBuf, m_swapchainTex, m_swapchainW, m_swapchainH, m_refWidth, m_refHeight); !result)
+            {
+                Log(result.error());
+                m_profilingOverlay.reset(); // Report once; capture and gameplay continue.
+            }
+#endif
     SDL_SubmitGPUCommandBuffer(m_cmdBuf);
     m_cmdBuf       = nullptr;
     m_swapchainTex = nullptr;
@@ -237,6 +273,20 @@ void SDLLayer::SetEventHandler(std::function<void(SDL_Event&)> Handler)
 void SDLLayer::Update()
 {
     PollEvents(m_eventHandler);
+}
+
+bool SDLLayer::HandleEvent(SDL_Event& event)
+{
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F11 &&
+        m_layerStatsBinding.IsActive())
+    {
+        if (!event.key.repeat)
+            m_layerStatsBinding.SetValue(DataValue{m_showLayerStats == 0 ? 1 : 0});
+        return true;
+    }
+#endif
+    return false;
 }
 
 void SDLLayer::Draw(float /*deltaTime*/)
@@ -278,6 +328,21 @@ void SDLLayer::RegisterObject(sol::state& Lua)
 void SDLLayer::RegisterWithServiceLocator()
 {
     ServiceLocator::Provide(this);
+    bindProfilingStats();
+}
+
+void SDLLayer::bindProfilingStats()
+{
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    m_layerStatsBinding = DATA_BIND("UGE.Profiling.bShowLayerStats", 0,
+        [this](const Tag&, const DataValue& value) {
+            if (const int* enabled = value.TryAs<int>())
+                m_showLayerStats = *enabled != 0 ? 1 : 0;
+        }, Transient);
+    if (const auto* value = m_layerStatsBinding.GetValue())
+        if (const int* enabled = value->TryAs<int>())
+            m_showLayerStats = *enabled != 0 ? 1 : 0;
+#endif
 }
 
 

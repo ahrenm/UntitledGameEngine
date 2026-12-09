@@ -37,6 +37,10 @@ Related: [architecture/Overview.md](../architecture/Overview.md) · [../README.m
 |---|---|
 | `source/UGECore/Public/Layers/LoggingLayer.h` | Application-wide log buffer; `MakeSink()` / `onLog` / `BindLogData()` / `Clear()`. |
 | `source/UGECore/Public/Layers/AssetLayer.h` | Backend-neutral asset API; shared service registration and Lua extraction binding. |
+| `source/UGECore/Public/LayerEntry.h` | Owned live layer plus logical name, selected factory name and load order in every build. |
+| `source/UGECore/Private/Profiling/FrameProfiler.h` | Optional per-layer/current/max CPU timing and transient DataStore publication. |
+| `source/UGECore/Private/Profiling/ProfilingOverlay.h` | SDL debug-font stats panel composited by EndFrame after other layer draws. |
+| `tests/profiling/run.ps1` | Builds both profiling main-loop paths and runs opt-in timing/metadata checks. |
 | `source/UGECore/Public/Layers/PhysFSAssetLayer.h` | Default PhysicsFS provider; subclass to register custom formats before configured mounts. |
 | `source/UGECore/Public/Layers/PhysFSLayer.h` | Legacy consuming alias for `AssetLayer`. |
 | `source/UGECore/Public/AssetFileInterface.h` | RmlUi adapter using the selected asset provider's SDL streams. |

@@ -51,6 +51,15 @@ untitled.exe (Application)  ->  UGECore (libUGECore.dll)  <-  Plugins: UIWindows
 push order (input -> logic), then `BeginFrame()`, `Draw(dt)` on every layer in push order, then
 `EndFrame()`. Details: [docs/architecture/FrameLoop.md](docs/architecture/FrameLoop.md).
 
+Live layers are owned `LayerEntry` records (instance, logical name, selected factory name,
+load order); `UGEApplication::Layers()` provides a read-only view in every build.
+Optional `UGE_ENABLE_PROFILING` (CMake, OFF by default) publishes transient float-millisecond
+current/max layer update/draw and total frame times under `UGE.Profiling.Layers`. Capture
+excludes the frame-cap sleep. F11 toggles the transient integer `UGE.Profiling.bShowLayerStats`
+(0/1, default 0). Profiling builds can show a debug-text panel with a dark backing,
+composited in `SDLLayer::EndFrame()` after all layer draws using the last completed snapshot.
+See FrameLoop.md for the indexed schema and capture/display boundaries.
+
 ## Golden Rules (apply on every task)
 
 - **Layers derive from `AppLayer`**, are added via `pushLayer<T>()` (takes ownership, calls the

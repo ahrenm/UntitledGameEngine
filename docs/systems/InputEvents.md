@@ -29,6 +29,10 @@ captured a keypress), `false` (continue) when RmlUi left it unhandled.
 
 ## Opting In
 
+In profiling builds, `SDLLayer` handles unconsumed F11 key-down events to toggle the integer
+`UGE.Profiling.bShowLayerStats` DataLayer switch (default `0`, hidden). It consumes F11
+key-downs, ignores repeats for toggling, and lets unrelated events continue normally.
+
 - **A new layer**: inherit `IEventHandler` alongside `AppLayer`.
 - **A ViewModel**: override `ViewModel::HandleEvent()` (default returns `false`).
 - **A scene**: inherit `IEventHandler`; events are dispatched via
