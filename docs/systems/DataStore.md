@@ -138,3 +138,9 @@ value, and its `DATA_BIND` subscription keeps the SDL layer's local member synch
 Hiding the overlay leaves timing capture active. See [FrameLoop.md](../architecture/FrameLoop.md#optional-cpu-profiling)
 for capture boundaries and notification order.
 
+Maximum timings live in the DataStore as their authoritative state; the profiler compares
+each new sample against the stored maximum. `UGE.Profiling.ResetStats()` (registered by the
+SDL layer in profiling builds) sets every layer update/draw maximum and the frame maximum
+to float `0.0`. Current timings and the display switch are preserved. Capture then accumulates
+new maxima at the next completed frame.
+

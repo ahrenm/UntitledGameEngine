@@ -72,8 +72,13 @@ Indexing starts at zero. Names remain opaque strings (including plugin names con
 dots), rather than becoming parts of the key path. `Store.RowsView("UGE.Profiling.Layers")`
 enumerates the layer rows; the non-indexed frame totals are ignored by `RowsView`.
 
-Values start at zero when `Run()` begins. Maxima accumulate for that capture session, which
-normally lasts for the application run. Re-entering `Run()` starts a new capture. Data is
+Values start at zero when `Run()` begins. The DataLayer owns the maxima: each publication
+compares current timings against the stored maximum values, without private maximum copies.
+Maxima accumulate until reset or until a new capture starts. In profiling builds, the SDL
+layer registers `UGE.Profiling.ResetStats()` in Lua. It immediately sets all layer update/draw
+maxima and the total frame maximum to `0.0`, leaving current timings, labels, and visibility
+unchanged. The next completed frame accumulates fresh maxima, including the frame in which
+a reset was requested during update. Re-entering `Run()` starts a new capture. Data is
 runtime-only and excluded from normal saves. Profiling builds also show an SDL text overlay;
 there is no per-frame text/file logging.
 

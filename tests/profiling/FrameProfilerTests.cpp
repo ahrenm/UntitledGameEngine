@@ -100,11 +100,49 @@ void testTimings()
             lines[4].find("physics") != std::string::npos, "overlay lost provider/layer labels");
     require(lines[3].find("1.000") != std::string::npos && lines[3].find("4.000") != std::string::npos,
             "overlay current update/draw timings incorrect");
+
+    // Stored maxima are authoritative, including direct DataLayer edits.
+    store.Set(ROOT + "0.MaxUpdateTimeMs", DataValue{50.0f});
+    store.Set(ROOT + "0.MaxDrawTimeMs", DataValue{60.0f});
+    store.Set(ROOT + "MaxFrameTimeMs", DataValue{70.0f});
+    profiler.BeginFrame();
+    profiler.UpdateLayers(layers);
+    profiler.DrawLayers(layers, 0.016f);
+    profiler.EndFrame();
+    require(value(store, ROOT + "0.MaxUpdateTimeMs") == 50 &&
+            value(store, ROOT + "0.MaxDrawTimeMs") == 60 &&
+            value(store, ROOT + "MaxFrameTimeMs") == 70, "stored maxima were overwritten by private state");
+
+    FrameProfiler::ResetStats(store);
+    FrameProfiler::ResetStats(store); // Safe to reset more than once.
+    for (const auto row : store.RowsView("UGE.Profiling.Layers"))
+    {
+        require(value(store, row.Prefix() + ".MaxUpdateTimeMs") == 0 &&
+                value(store, row.Prefix() + ".MaxDrawTimeMs") == 0, "layer maximum was not reset");
+    }
+    require(value(store, ROOT + "MaxFrameTimeMs") == 0, "frame maximum was not reset");
+    require(value(store, ROOT + "CurrentFrameTimeMs") == 8 &&
+            value(store, ROOT + "0.CurrentDrawTimeMs") == 4, "reset changed current timings");
+
+    a->drawNs = 1'000'000;
+    profiler.BeginFrame();
+    profiler.UpdateLayers(layers);
+    // Lua may request a reset during Update(), before publication at EndFrame().
+    FrameProfiler::ResetStats(store);
+    profiler.DrawLayers(layers, 0.016f);
+    profiler.EndFrame();
+    require(value(store, ROOT + "0.MaxUpdateTimeMs") == 1 &&
+            value(store, ROOT + "0.MaxDrawTimeMs") == 1 &&
+            value(store, ROOT + "1.MaxUpdateTimeMs") == 2 &&
+            value(store, ROOT + "1.MaxDrawTimeMs") == 1 &&
+            value(store, ROOT + "MaxFrameTimeMs") == 5, "old maxima returned after reset");
 }
 void testEmptyAndMissingStore()
 {
     std::vector<LayerEntry> empty;
     DataStore store;
+    FrameProfiler::ResetStats(store);
+    require(!store.Has("UGE.Profiling.Layers.MaxFrameTimeMs"), "early reset created capture data");
     require(ProfilingOverlay::FormatLines(store).empty(), "overlay rendered absent profiling data");
     FrameProfiler profiler(empty, &store, fakeClock);
     profiler.BeginFrame();
@@ -126,7 +164,7 @@ int main()
     {
         testTimings();
         testEmptyAndMissingStore();
-        std::puts("PASS: current/max layer and frame timings, labels, transient rows, notifications, wait/publication exclusion, disabled-store safety");
+        std::puts("PASS: current/max timings, DataLayer-owned maxima and reset/reaccumulation, labels, transient rows, notifications, wait/publication exclusion, disabled-store safety");
         return 0;
     }
     catch (const std::exception& error)

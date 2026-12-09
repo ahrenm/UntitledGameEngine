@@ -133,6 +133,7 @@ public:
     //   SDL.SetBackground(virtualPath: string)
     //   SDL.SetCamera(worldX: number, worldY: number)
     //   SDL.MoveCamera(dx: number, dy: number)
+    // Profiling builds also register UGE.Profiling.ResetStats().
     void RegisterObject(sol::state& Lua) override;
 
     // ── AppLayer ──────────────────────────────────────────────────────────────

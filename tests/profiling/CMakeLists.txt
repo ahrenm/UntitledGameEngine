@@ -27,7 +27,7 @@ foreach(MODE IN ITEMS enabled disabled)
 endforeach()
 
 add_executable(uge_profiling_overlay_smoke EXCLUDE_FROM_ALL ProfilingOverlaySmoke.cpp
-    "${OVERLAY_SOURCE}" "${SDL_SOURCE}")
+    "${OVERLAY_SOURCE}" "${SDL_SOURCE}" "${PROFILING_SOURCE}")
 target_link_libraries(uge_profiling_overlay_smoke PRIVATE UGECore)
 target_include_directories(uge_profiling_overlay_smoke PRIVATE "${PROJECT_SOURCE_DIR}/source/UGECore/Private")
 target_compile_definitions(uge_profiling_overlay_smoke PRIVATE UGE_ENABLE_PROFILING=1)

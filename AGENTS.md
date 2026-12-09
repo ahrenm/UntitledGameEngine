@@ -58,6 +58,8 @@ current/max layer update/draw and total frame times under `UGE.Profiling.Layers`
 excludes the frame-cap sleep. F11 toggles the transient integer `UGE.Profiling.bShowLayerStats`
 (0/1, default 0). Profiling builds can show a debug-text panel with a dark backing,
 composited in `SDLLayer::EndFrame()` after all layer draws using the last completed snapshot.
+Maxima are owned by the DataLayer; `UGE.Profiling.ResetStats()` (Lua, registered by SDLLayer
+in profiling builds) zeros all maxima while preserving current timings and visibility.
 See FrameLoop.md for the indexed schema and capture/display boundaries.
 
 ## Golden Rules (apply on every task)

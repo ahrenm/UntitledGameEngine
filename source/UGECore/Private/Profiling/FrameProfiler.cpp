@@ -4,6 +4,17 @@
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
 #include <cassert>
+#include <cmath>
+
+namespace
+{
+float maximum(const DataStore& store, const Tag& key, float current)
+{
+    const auto* value = store.Get(key);
+    const auto* previous = value ? value->TryAs<float>() : nullptr;
+    return previous && std::isfinite(*previous) ? std::max(*previous, current) : current;
+}
+}
 
 FrameProfiler::FrameProfiler(std::span<const LayerEntry> layers, DataStore* store, Clock clock)
     : m_store(store), m_clock(clock)
@@ -19,8 +30,11 @@ FrameProfiler::FrameProfiler(std::span<const LayerEntry> layers, DataStore* stor
             m_store->Set(PREFIX + ".Name", DataValue{layers[index].name});
             m_store->Set(PREFIX + ".FactoryName", DataValue{layers[index].factoryName});
             m_store->Set(PREFIX + ".LoadOrder", DataValue{layers[index].loadOrder});
+            m_store->Set(m_layers.back().maxUpdateKey, DataValue{0.0f});
+            m_store->Set(m_layers.back().maxDrawKey, DataValue{0.0f});
         }
     }
+    if (m_store) m_store->Set(MAX_FRAME_KEY, DataValue{0.0f});
     publish();
 }
 
@@ -48,7 +62,6 @@ void FrameProfiler::UpdateLayers(std::span<LayerEntry> layers)
         layers[index].layer->Update();
         auto& sample = m_layers[index];
         sample.currentUpdateMs = milliseconds(START, m_clock());
-        sample.maxUpdateMs = std::max(sample.maxUpdateMs, sample.currentUpdateMs);
     }
 }
 
@@ -61,7 +74,6 @@ void FrameProfiler::DrawLayers(std::span<LayerEntry> layers, float deltaTime)
         layers[index].layer->Draw(deltaTime);
         auto& sample = m_layers[index];
         sample.currentDrawMs = milliseconds(START, m_clock());
-        sample.maxDrawMs = std::max(sample.maxDrawMs, sample.currentDrawMs);
     }
 }
 
@@ -69,8 +81,19 @@ void FrameProfiler::EndFrame()
 {
     // Stop before DataStore notifications, so subscribers do not inflate samples.
     m_currentFrameMs = milliseconds(m_frameStart, m_clock());
-    m_maxFrameMs = std::max(m_maxFrameMs, m_currentFrameMs);
     publish();
+}
+
+void FrameProfiler::ResetStats(DataStore& store)
+{
+    for (const auto row : store.RowsView("UGE.Profiling.Layers"))
+    {
+        const auto PREFIX = row.Prefix() + ".";
+        store.Set(PREFIX + "MaxUpdateTimeMs", DataValue{0.0f});
+        store.Set(PREFIX + "MaxDrawTimeMs", DataValue{0.0f});
+    }
+    const Tag MAX_FRAME_KEY{"UGE.Profiling.Layers.MaxFrameTimeMs"};
+    if (store.Has(MAX_FRAME_KEY)) store.Set(MAX_FRAME_KEY, DataValue{0.0f});
 }
 
 void FrameProfiler::publish()
@@ -80,10 +103,10 @@ void FrameProfiler::publish()
     {
         m_store->Set(sample.currentUpdateKey, DataValue{sample.currentUpdateMs});
         m_store->Set(sample.currentDrawKey, DataValue{sample.currentDrawMs});
-        m_store->Set(sample.maxUpdateKey, DataValue{sample.maxUpdateMs});
-        m_store->Set(sample.maxDrawKey, DataValue{sample.maxDrawMs});
+        m_store->Set(sample.maxUpdateKey, DataValue{maximum(*m_store, sample.maxUpdateKey, sample.currentUpdateMs)});
+        m_store->Set(sample.maxDrawKey, DataValue{maximum(*m_store, sample.maxDrawKey, sample.currentDrawMs)});
     }
-    m_store->Set(MAX_FRAME_KEY, DataValue{m_maxFrameMs});
+    m_store->Set(MAX_FRAME_KEY, DataValue{maximum(*m_store, MAX_FRAME_KEY, m_currentFrameMs)});
     // Last notification is a convenient completed-snapshot boundary for readers.
     m_store->Set(CURRENT_FRAME_KEY, DataValue{m_currentFrameMs});
 }

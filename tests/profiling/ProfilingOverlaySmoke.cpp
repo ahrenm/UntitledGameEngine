@@ -154,6 +154,28 @@ int main(int argc, char** argv)
         sdl->RegisterWithServiceLocator(); // Existing switch is seeded into the new binding.
         require(handler->HandleEvent(press) && store.Get(SHOW_STATS)->As<int>() == 0,
             "binding must honor an existing switch value");
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+        auto uge = lua.create_named_table("UGE");
+        uge["Existing"] = 42;
+        auto profiling = uge["Profiling"].get_or_create<sol::table>();
+        profiling["Existing"] = 99;
+        sdl->RegisterObject(lua);
+        const auto reset = lua.safe_script("UGE.Profiling.ResetStats(); UGE.Profiling.ResetStats()",
+            sol::script_pass_on_error);
+        require(reset.valid(), "UGE.Profiling.ResetStats() failed in Lua");
+        require(uge["Existing"].get<int>() == 42 && profiling["Existing"].get<int>() == 99,
+            "profiling registration replaced an existing Lua table");
+        require(store.Get("UGE.Profiling.Layers.MaxFrameTimeMs")->As<float>() == 0,
+            "Lua reset did not clear the frame maximum");
+        for (const auto row : store.RowsView("UGE.Profiling.Layers"))
+            require(row.Get<float>("MaxUpdateTimeMs") == 0 && row.Get<float>("MaxDrawTimeMs") == 0,
+                "Lua reset did not clear all layer maxima");
+        require(store.Get("UGE.Profiling.Layers.CurrentFrameTimeMs")->As<float>() == 4.125f &&
+                store.Get("UGE.Profiling.Layers.0.CurrentUpdateTimeMs")->As<float>() == 0.012f &&
+                store.Get(SHOW_STATS)->As<int>() == 0, "Lua reset changed current timings or display state");
+        populate(store);
         for (int index = 0; index < 8; ++index)
         {
             SDL_PumpEvents();
@@ -166,7 +188,7 @@ int main(int argc, char** argv)
         }
         const auto path = std::filesystem::path(SDL_GetBasePath()) / "profiling-overlay.png";
         screenshot(*sdl, (*data)->Store, path.string().c_str());
-        std::printf("PASS: subscribed display switch, F11 dispatch, SDL EndFrame overlay, texture reuse, resized/letterboxed window; preview: %s\n", path.string().c_str());
+        std::printf("PASS: Lua ResetStats, subscribed display switch, F11 dispatch, SDL EndFrame overlay, texture reuse, resized/letterboxed window; preview: %s\n", path.string().c_str());
         return 0;
     }
     catch (const std::exception& error)

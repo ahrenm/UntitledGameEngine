@@ -18,6 +18,8 @@ public:
     void UpdateLayers(std::span<LayerEntry> layers);
     void DrawLayers(std::span<LayerEntry> layers, float deltaTime);
     void EndFrame();
+    // Zero stored maxima without altering current timings, labels or display state.
+    static void ResetStats(DataStore& store);
 
 private:
     struct Measurements
@@ -28,8 +30,6 @@ private:
         Tag maxDrawKey;
         float currentUpdateMs = 0.0f;
         float currentDrawMs = 0.0f;
-        float maxUpdateMs = 0.0f;
-        float maxDrawMs = 0.0f;
     };
 
     static std::uint64_t now();
@@ -41,7 +41,6 @@ private:
     std::vector<Measurements> m_layers;
     std::uint64_t m_frameStart = 0;
     float m_currentFrameMs = 0.0f;
-    float m_maxFrameMs = 0.0f;
     const Tag CURRENT_FRAME_KEY{"UGE.Profiling.Layers.CurrentFrameTimeMs"};
     const Tag MAX_FRAME_KEY{"UGE.Profiling.Layers.MaxFrameTimeMs"};
 };

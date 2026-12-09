@@ -48,6 +48,12 @@ Related: [LuaIntegration.md](../systems/LuaIntegration.md) ·
 | `UGE.ShowTicking()` | Log active tick entries. |
 | `UGE.GetTickId(name)` → id \| 0 | Look up a tick ID by name. |
 
+## `UGE.Profiling` (SDLLayer, profiling builds only)
+
+| Function | Purpose |
+|---|---|
+| `UGE.Profiling.ResetStats()` | Set all stored layer update/draw maxima and the frame maximum to float zero. Preserve current timings and overlay visibility; subsequent completed frames accumulate new maxima. |
+
 ## `Physics` (PhysicsLayer)
 
 | Function | Purpose |

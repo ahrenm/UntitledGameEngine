@@ -8,6 +8,7 @@
 #include <format>
 #include <utility>
 #include "../Profiling/ProfilingOverlay.h"
+#include "../Profiling/FrameProfiler.h"
 
 // ── SDLLayer::Create ──────────────────────────────────────────────────────────
 std::expected<std::unique_ptr<AppLayer>, std::string> SDLLayer::Create()
@@ -308,6 +309,14 @@ void SDLLayer::Draw(float /*deltaTime*/)
 void SDLLayer::RegisterObject(sol::state& Lua)
 {
     auto Sdl = Lua.create_named_table("SDL");
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    auto uge = Lua["UGE"].get_or_create<sol::table>();
+    auto profiling = uge["Profiling"].get_or_create<sol::table>();
+    profiling.set_function("ResetStats", [] {
+        if (auto* data = ServiceLocator::TryGet<UGEDataLayer>())
+            FrameProfiler::ResetStats(data->Store);
+    });
+#endif
 
     Sdl.set_function("SetBackground", [this](const std::string& Path) {
         if (auto Result = SetBackground(Path.c_str()); !Result)
