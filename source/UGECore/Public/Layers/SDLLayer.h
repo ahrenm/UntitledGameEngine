@@ -14,6 +14,7 @@
 
 class Renderer2D;
 class ProfilingOverlay;
+class FrameProfiler;
 
 
 // ── RAII deleters ─────────────────────────────────────────────────────────────
@@ -115,11 +116,12 @@ public:
     // Acquire a command buffer + swapchain image and clear it — called by
     // Application::Run() before the per-layer Draw() pass. No-op draws follow
     // when the window is minimized (IsFrameActive() == false).
-    void BeginFrame();
+    // The optional profiler records CPU intervals without changing plugin layouts.
+    void BeginFrame(FrameProfiler* profiler = nullptr);
 
     // Composite the optional profiling overlay, then submit the frame's command
     // buffer after every layer's Draw() pass.
-    void EndFrame();
+    void EndFrame(FrameProfiler* profiler = nullptr);
 
     // ── AppLayer ──────────────────────────────────────────────────────────────
     void Update() override; // polls events

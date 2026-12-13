@@ -1,4 +1,5 @@
 #include "Profiling/ProfilingOverlay.h"
+#include "Profiling/FrameProfiler.h"
 #include <Layers/PhysFSAssetLayer.h>
 #include <Layers/SDLLayer.h>
 #include <Layers/UGEDataLayer.h>
@@ -7,9 +8,12 @@
 #include <filesystem>
 #include <cstdio>
 #include <stdexcept>
+#include <cmath>
 
 namespace
 {
+std::uint64_t overlayTick = 0;
+std::uint64_t overlayClock() { return overlayTick; }
 void require(bool condition, const char* message)
 {
     if (!condition) throw std::runtime_error(message);
@@ -29,6 +33,13 @@ void populate(DataStore& store)
     }
     store.Set("UGE.Profiling.Layers.CurrentFrameTimeMs", DataValue{4.125f});
     store.Set("UGE.Profiling.Layers.MaxFrameTimeMs", DataValue{19.875f});
+    for (const auto& [metric, current] : std::initializer_list<std::pair<const char*, float>>{
+        {"LayerUpdates", 0.54f}, {"LayerDraws", 0.945f}, {"FrameSetup", 1.5f}, {"SwapchainWait", 1.25f},
+        {"ProfilingOverlay", 0.25f}, {"GPUSubmission", 0.5f}, {"Unattributed", 0.39f}})
+    {
+        store.Set("UGE.Profiling.Layers.Current" + std::string(metric) + "TimeMs", DataValue{current});
+        store.Set("UGE.Profiling.Layers.Max" + std::string(metric) + "TimeMs", DataValue{current * 2});
+    }
 }
 void screenshot(SDLLayer& sdl, const DataStore& store, const char* path)
 {
@@ -49,7 +60,7 @@ void screenshot(SDLLayer& sdl, const DataStore& store, const char* path)
     transferInfo.size = WIDTH * HEIGHT * 4;
     auto* transfer = SDL_CreateGPUTransferBuffer(sdl.Device(), &transferInfo);
     require(transfer != nullptr, SDL_GetError());
-    auto overlay = ProfilingOverlay::Create(sdl.Device());
+    auto overlay = ProfilingOverlay::Create(sdl.Device(), overlayClock);
     require(bool(overlay), "overlay creation failed");
     auto* cmd = SDL_AcquireGPUCommandBuffer(sdl.Device());
     require(cmd != nullptr, SDL_GetError());
@@ -66,6 +77,17 @@ void screenshot(SDLLayer& sdl, const DataStore& store, const char* path)
     renderer->DrawColoredQuad({0, 0, 1024, 100}, {0.8f, 0.25f, 0.1f, 1});
     auto result = (*overlay)->Draw(store, *renderer, cmd, texture, WIDTH, HEIGHT, WIDTH, HEIGHT);
     require(bool(result), result ? "" : result.error().c_str());
+    require((*overlay)->RefreshCount() == 1, "first draw must upload the display texture");
+    for (const auto& [time, expected] : std::initializer_list<std::pair<std::uint64_t, std::uint64_t>>{
+        {0, 1}, {124'999'999, 1}, {125'000'000, 2}, {125'000'001, 2}, {250'000'000, 3}})
+    {
+        overlayTick = time;
+        renderer->DrawColoredQuad({0, 0, 1024, 600}, {0.12f, 0.28f, 0.42f, 1});
+        renderer->DrawColoredQuad({0, 0, 1024, 100}, {0.8f, 0.25f, 0.1f, 1});
+        result = (*overlay)->Draw(store, *renderer, cmd, texture, WIDTH, HEIGHT, WIDTH, HEIGHT);
+        require(bool(result), result ? "" : result.error().c_str());
+        require((*overlay)->RefreshCount() == expected, "overlay did not reuse its texture between 8 Hz refreshes");
+    }
     auto* copy = SDL_BeginGPUCopyPass(cmd);
     SDL_GPUTextureRegion source{};
     source.texture = texture;
@@ -169,6 +191,10 @@ int main(int argc, char** argv)
             "profiling registration replaced an existing Lua table");
         require(store.Get("UGE.Profiling.Layers.MaxFrameTimeMs")->As<float>() == 0,
             "Lua reset did not clear the frame maximum");
+        for (const auto* metric : {"FrameSetup", "SwapchainWait", "ProfilingOverlay", "GPUSubmission",
+                                  "LayerUpdates", "LayerDraws", "Unattributed"})
+            require(store.Get("UGE.Profiling.Layers.Max" + std::string(metric) + "TimeMs")->As<float>() == 0,
+                "Lua reset did not clear a phase maximum");
         for (const auto row : store.RowsView("UGE.Profiling.Layers"))
             require(row.Get<float>("MaxUpdateTimeMs") == 0 && row.Get<float>("MaxDrawTimeMs") == 0,
                 "Lua reset did not clear all layer maxima");
@@ -176,19 +202,39 @@ int main(int argc, char** argv)
                 store.Get("UGE.Profiling.Layers.0.CurrentUpdateTimeMs")->As<float>() == 0.012f &&
                 store.Get(SHOW_STATS)->As<int>() == 0, "Lua reset changed current timings or display state");
         populate(store);
+        DataStore measured;
+        FrameProfiler capture({}, &measured);
+        int activeFrames = 0;
         for (int index = 0; index < 8; ++index)
         {
             SDL_PumpEvents();
             if (index == 4) SDL_SetWindowSize(sdl->Window(), 640, 360);
             store.Set(SHOW_STATS, DataValue{index % 2}); // Exercise hidden and visible frames.
-            sdl->BeginFrame();
-            if (sdl->IsFrameActive())
+            capture.BeginFrame();
+            sdl->BeginFrame(&capture);
+            const bool ACTIVE = sdl->IsFrameActive();
+            if (ACTIVE)
+            {
+                ++activeFrames;
                 sdl->Get2DRenderer()->DrawColoredQuad({0, 0, 800, 600}, {0.12f, 0.28f, 0.42f, 1});
-            sdl->EndFrame(); // Overlay is composited here, after the simulated scene.
+            }
+            sdl->EndFrame(&capture); // Overlay is composited here, after the simulated scene.
+            capture.EndFrame();
+            auto time = [&](const char* metric) {
+                return measured.Get("UGE.Profiling.Layers.Current" + std::string(metric) + "TimeMs")->As<float>();
+            };
+            require(time("FrameSetup") > 0 && time("SwapchainWait") <= time("FrameSetup"),
+                "SDL setup/wait instrumentation is missing or overlaps incorrectly");
+            if (ACTIVE)
+                require(time("GPUSubmission") > 0 && ((index % 2) ? time("ProfilingOverlay") > 0 : time("ProfilingOverlay") == 0),
+                    "SDL overlay/submission instrumentation is missing or ran while hidden");
+            require(std::abs(time("Frame") - time("FrameSetup") - time("ProfilingOverlay") -
+                time("GPUSubmission") - time("Unattributed")) < 0.001f, "SDL phase accounting does not reconcile");
         }
+        require(activeFrames > 0, "GPU smoke test did not acquire any frames");
         const auto path = std::filesystem::path(SDL_GetBasePath()) / "profiling-overlay.png";
         screenshot(*sdl, (*data)->Store, path.string().c_str());
-        std::printf("PASS: Lua ResetStats, subscribed display switch, F11 dispatch, SDL EndFrame overlay, texture reuse, resized/letterboxed window; preview: %s\n", path.string().c_str());
+        std::printf("PASS: real SDL phase accounting, Lua ResetStats, F11 dispatch, 8 Hz texture reuse, resized/letterboxed window; preview: %s\n", path.string().c_str());
         return 0;
     }
     catch (const std::exception& error)

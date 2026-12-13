@@ -52,7 +52,7 @@ Related: [LuaIntegration.md](../systems/LuaIntegration.md) ·
 
 | Function | Purpose |
 |---|---|
-| `UGE.Profiling.ResetStats()` | Set all stored layer update/draw maxima and the frame maximum to float zero. Preserve current timings and overlay visibility; subsequent completed frames accumulate new maxima. |
+| `UGE.Profiling.ResetStats()` | Set all stored layer update/draw, setup, wait, overlay, submission, aggregate, remainder and frame maxima to float zero in one batch. Preserve current timings and overlay visibility; subsequent completed frames accumulate new maxima. |
 
 ## `Physics` (PhysicsLayer)
 

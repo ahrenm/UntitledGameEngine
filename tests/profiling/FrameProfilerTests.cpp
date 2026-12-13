@@ -2,6 +2,9 @@
 #include "Profiling/ProfilingOverlay.h"
 #include <Layers/DataStores/DataSerializer.h>
 #include <cstdio>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -94,11 +97,11 @@ void testTimings()
     require(value(store, ROOT + "CurrentFrameTimeMs") == 8 &&
             value(store, ROOT + "MaxFrameTimeMs") == 28, "frame maximum incorrect");
     const auto lines = ProfilingOverlay::FormatLines(store);
-    require(lines.size() == 5 && lines[1].find("8.000") != std::string::npos &&
-            lines[1].find("28.000") != std::string::npos, "overlay frame totals incorrect");
-    require(lines[3].find("assets > game.assets") != std::string::npos &&
-            lines[4].find("physics") != std::string::npos, "overlay lost provider/layer labels");
-    require(lines[3].find("1.000") != std::string::npos && lines[3].find("4.000") != std::string::npos,
+    require(lines[2].find("8.000") != std::string::npos &&
+            lines[2].find("28.000") != std::string::npos, "overlay frame totals incorrect");
+    const auto assetLine = std::ranges::find_if(lines, [](const auto& line) { return line.contains("assets > game.assets"); });
+    require(assetLine != lines.end() && lines.back().contains("physics"), "overlay lost provider/layer labels");
+    require(assetLine->contains("1.000") && assetLine->contains("4.000"),
             "overlay current update/draw timings incorrect");
 
     // Stored maxima are authoritative, including direct DataLayer edits.
@@ -137,6 +140,94 @@ void testTimings()
             value(store, ROOT + "1.MaxDrawTimeMs") == 1 &&
             value(store, ROOT + "MaxFrameTimeMs") == 5, "old maxima returned after reset");
 }
+
+void testAccountingAndCoherentSnapshot()
+{
+    using Metric = FrameProfiler::Metric;
+    const std::string ROOT = "UGE.Profiling.Layers.";
+    constexpr std::array NAMES = {"LayerUpdates", "LayerDraws", "FrameSetup", "SwapchainWait",
+                                  "ProfilingOverlay", "GPUSubmission", "Unattributed", "Frame"};
+    constexpr std::array EXPECTED = {2.0f, 3.0f, 6.0f, 4.0f, 5.0f, 2.0f, 7.0f, 25.0f};
+    DataStore store;
+    auto work = std::make_unique<WorkLayer>();
+    auto* layer = work.get();
+    layer->updateNs = 2'000'000;
+    layer->drawNs = 3'000'000;
+    std::vector<LayerEntry> layers;
+    layers.push_back({std::move(work), "work", "work", 1.f});
+    FrameProfiler profiler(layers, &store, fakeClock);
+    int notifications = 0;
+    const auto TOKEN = store.SubscribePrefix(ROOT, [&](const Tag&, const DataValue&) {
+        // Even the very first layer-field notification sees the entire new snapshot.
+        for (std::size_t index = 0; index < NAMES.size(); ++index)
+        {
+            require(value(store, ROOT + "Current" + NAMES[index] + "TimeMs") == EXPECTED[index],
+                "subscriber observed a partial current snapshot");
+            require(value(store, ROOT + "Max" + NAMES[index] + "TimeMs") == EXPECTED[index],
+                "subscriber observed a partial maximum snapshot");
+        }
+        require(value(store, ROOT + "0.CurrentDrawTimeMs") == 3 &&
+                value(store, ROOT + "0.MaxDrawTimeMs") == 3, "subscriber observed partial layer data");
+        ++notifications;
+        tick += 100'000'000; // All publication/subscriber work remains outside Frame.
+    });
+    tick += 33'000'000; // Limiter sleep is outside capture.
+    profiler.BeginFrame();
+    profiler.UpdateLayers(layers);
+    {
+        FrameProfiler::Scope setup(&profiler, Metric::FrameSetup);
+        tick += 1'000'000;
+        { FrameProfiler::Scope wait(&profiler, Metric::SwapchainWait); tick += 4'000'000; }
+        tick += 1'000'000;
+    }
+    tick += 7'000'000; // Deliberately unattributed bookkeeping.
+    profiler.DrawLayers(layers, 0.03f);
+    { FrameProfiler::Scope overlay(&profiler, Metric::ProfilingOverlay); tick += 5'000'000; }
+    { FrameProfiler::Scope submit(&profiler, Metric::GPUSubmission); tick += 2'000'000; }
+    tick += 250'000'000; // Cleanup after submission is outside the precise Frame boundary.
+    profiler.EndFrame();
+    require(notifications > 1, "batch publication did not notify subscribers");
+    store.Unsubscribe(TOKEN);
+    const auto formatted = ProfilingOverlay::FormatLines(store);
+    require(formatted[0].contains("CPU elapsed") && formatted[0].contains("blocking") &&
+            formatted[1].contains("Not GPU execution") && formatted[3].contains("Remainder"),
+        "overlay does not explain CPU elapsed accounting");
+
+    auto smallerFrame = [&] {
+        layer->updateNs = layer->drawNs = 1'000'000;
+        profiler.BeginFrame();
+        profiler.UpdateLayers(layers);
+        { FrameProfiler::Scope setup(&profiler, Metric::FrameSetup); tick += 1'000'000; }
+        profiler.DrawLayers(layers, 0.03f);
+        { FrameProfiler::Scope submit(&profiler, Metric::GPUSubmission); tick += 500'000; }
+        profiler.EndFrame();
+    };
+    smallerFrame();
+    require(value(store, ROOT + "CurrentFrameTimeMs") == 3.5f &&
+            value(store, ROOT + "CurrentProfilingOverlayTimeMs") == 0 &&
+            value(store, ROOT + "CurrentSwapchainWaitTimeMs") == 0,
+        "phase values leaked from the previous frame");
+    for (std::size_t index = 0; index < NAMES.size(); ++index)
+        require(value(store, ROOT + "Max" + NAMES[index] + "TimeMs") == EXPECTED[index],
+            "phase maximum decreased");
+
+    const auto RESET_TOKEN = store.SubscribePrefix(ROOT, [&](const Tag&, const DataValue&) {
+        for (const auto* name : NAMES)
+            require(value(store, ROOT + "Max" + name + "TimeMs") == 0, "reset exposed partial maxima");
+        require(value(store, ROOT + "0.MaxUpdateTimeMs") == 0 &&
+                value(store, ROOT + "0.MaxDrawTimeMs") == 0, "reset exposed partial layer maxima");
+        require(value(store, ROOT + "CurrentFrameTimeMs") == 3.5f, "reset changed current measurements");
+    });
+    FrameProfiler::ResetStats(store);
+    store.Unsubscribe(RESET_TOKEN);
+    smallerFrame();
+    require(value(store, ROOT + "MaxFrameTimeMs") == 3.5f &&
+            value(store, ROOT + "MaxFrameSetupTimeMs") == 1 &&
+            value(store, ROOT + "MaxSwapchainWaitTimeMs") == 0 &&
+            value(store, ROOT + "MaxProfilingOverlayTimeMs") == 0 &&
+            value(store, ROOT + "MaxGPUSubmissionTimeMs") == 0.5f &&
+            value(store, ROOT + "MaxUnattributedTimeMs") == 0, "new phase maxima did not restart after reset");
+}
 void testEmptyAndMissingStore()
 {
     std::vector<LayerEntry> empty;
@@ -163,8 +254,9 @@ int main()
     try
     {
         testTimings();
+        testAccountingAndCoherentSnapshot();
         testEmptyAndMissingStore();
-        std::puts("PASS: current/max timings, DataLayer-owned maxima and reset/reaccumulation, labels, transient rows, notifications, wait/publication exclusion, disabled-store safety");
+        std::puts("PASS: CPU phase accounting, nested wait, precise submission boundary, coherent frame/reset batches, maxima, labels, idle/publication exclusion, disabled-store safety");
         return 0;
     }
     catch (const std::exception& error)

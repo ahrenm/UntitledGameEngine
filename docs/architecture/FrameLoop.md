@@ -68,6 +68,29 @@ use indexed rows in the same order as `UGEApplication::Layers()`:
 | `UGE.Profiling.Layers.CurrentFrameTimeMs` | CPU elapsed time from before the first update through `EndFrame()` submission. |
 | `UGE.Profiling.Layers.MaxFrameTimeMs` | Largest observed CPU frame duration. |
 
+Additional non-indexed fields use `UGE.Profiling.Layers.Current<Metric>TimeMs` and
+`UGE.Profiling.Layers.Max<Metric>TimeMs`:
+
+| Metric | CPU elapsed interval |
+|---|---|
+| `LayerUpdates` | Sum of the current frame's layer `Update()` durations. |
+| `LayerDraws` | Sum of the current frame's layer `Draw()` durations. |
+| `FrameSetup` | Complete `SDLLayer::BeginFrame()`, including early-return cleanup. |
+| `SwapchainWait` | Only `SDL_WaitAndAcquireGPUSwapchainTexture()`, nested inside setup. |
+| `ProfilingOverlay` | Overlay formatting, software rasterization, upload and draw encoding; cached frames measure only the cached-texture draw path. Zero while hidden. |
+| `GPUSubmission` | Only the final `SDL_SubmitGPUCommandBuffer()` call, including blocking. |
+| `Unattributed` | Frame time remaining after the non-overlapping components below. |
+
+```text
+Frame = LayerUpdates + LayerDraws + FrameSetup
+      + ProfilingOverlay + GPUSubmission + Unattributed
+```
+
+`SwapchainWait` is part of `FrameSetup`; never add it again. Accounting is computed from
+integer nanoseconds before conversion to float milliseconds, so displayed values may differ
+by rounding. The remainder includes timer/loop overhead and other unassigned bookkeeping.
+Each maximum is an independent peak; the equation applies to current values, not the maxima.
+
 Indexing starts at zero. Names remain opaque strings (including plugin names containing
 dots), rather than becoming parts of the key path. `Store.RowsView("UGE.Profiling.Layers")`
 enumerates the layer rows; the non-indexed frame totals are ignored by `RowsView`.
@@ -75,8 +98,8 @@ enumerates the layer rows; the non-indexed frame totals are ignored by `RowsView
 Values start at zero when `Run()` begins. The DataLayer owns the maxima: each publication
 compares current timings against the stored maximum values, without private maximum copies.
 Maxima accumulate until reset or until a new capture starts. In profiling builds, the SDL
-layer registers `UGE.Profiling.ResetStats()` in Lua. It immediately sets all layer update/draw
-maxima and the total frame maximum to `0.0`, leaving current timings, labels, and visibility
+layer registers `UGE.Profiling.ResetStats()` in Lua. It immediately sets all layer update/draw,
+phase, aggregate and frame maxima to `0.0` in one batch, leaving current timings, labels, and visibility
 unchanged. The next completed frame accumulates fresh maxima, including the frame in which
 a reset was requested during update. Re-entering `Run()` starts a new capture. Data is
 runtime-only and excluded from normal saves. Profiling builds also show an SDL text overlay;
@@ -84,8 +107,11 @@ there is no per-frame text/file logging.
 
 Layer durations measure elapsed CPU time inclusively, including any work invoked by that
 layer (such as event callbacks inside SDL update). They are not GPU execution timings.
-The total includes `SDLLayer::BeginFrame()`/`EndFrame()` and any blocking in those calls, so it
-can exceed the sum of layer durations. Frame-cap sleep and profiler publication/subscriber
+Frame starts immediately before the layer update pass and ends at the timestamp immediately
+after GPU submission, before SDL's post-submission handle cleanup. For minimized or failed
+acquisition frames with no submission, capture ends when the SDL EndFrame path returns;
+setup (including any failed acquisition wait) and CPU layer work are still reported, and
+overlay/submission are zero. Frame-cap sleep and profiler publication/subscriber
 work are excluded. This is active frame cost, not the capped frame interval or an FPS value;
 the game's existing `deltaTime` and 30 FPS scheduling remain unchanged.
 
@@ -100,10 +126,15 @@ while the display is hidden.
 
 When the local display switch is enabled, `SDLLayer::EndFrame()` reads the most recently completed snapshot
 from the DataLayer and draws a compact panel at the top-left, after all layer draws and just
-before command-buffer submission. It shows current/max frame milliseconds plus each layer's
-current/max update and draw milliseconds. Overrides include their selected provider label;
+before command-buffer submission. It shows current/max frame milliseconds, the complete
+accounting breakdown (with wait indented inside setup), and each layer's current/max update
+and draw milliseconds. Its label explicitly identifies CPU elapsed time including blocking,
+separate from GPU execution time and the interval between frames. Overrides include their selected provider label;
 long labels are abbreviated to keep columns aligned. The first frame starts with the seeded
-zero values. The displayed values are one completed frame behind the work being submitted.
+zero values. Formatting, rasterization and texture upload refresh at most every 125 ms (8 Hz).
+Each refresh reads the latest completed snapshot; intervening frames reuse the sampled GPU
+texture and only encode its draw. Capture/publication still occur every frame, including
+when the panel is hidden. Reset maxima appear on the next scheduled display refresh.
 
 White SDL built-in debug-font text is composited over a translucent dark backing. The panel
 uses swapchain pixel coordinates, independent of the world camera and letterboxing, and
@@ -118,16 +149,18 @@ they happen inside `EndFrame()`. They are outside the per-layer `SDLLayer::Draw(
 Profiling-disabled builds allocate no overlay resources. The SDL layer retains only a null
 owning pointer so its public class layout stays consistent across engine/plugin builds.
 
-Publication occurs after submission. `CurrentFrameTimeMs` is written last, so a subscriber to
-that exact key can inspect the complete newly published snapshot. Individual field
-notifications occur during publication; they do not constitute an atomic batch. Layer code
-in the following frame reads the most recently completed frame's measurements.
+Publication occurs after submission using `DataStore::SetBatch`. All current timings and
+maxima are committed on the main thread before any exact-key or prefix subscriber is
+notified, so every subscriber can inspect the coherent completed-frame snapshot.
+`CurrentFrameTimeMs` remains the final notification for compatibility. This is main-thread
+batch visibility, not concurrent-reader thread safety; callbacks may themselves make later
+writes. Layer code in the following frame reads the most recently completed frame's measurements.
 
 The opt-in console checks run with `& tests/profiling/run.ps1`. They compile the actual main
 loop with profiling enabled and disabled, verify LayerEntry ownership without profiling, and
-use a deterministic clock to test measurements, maxima, labels, transient publication and
-idle/publication exclusion. These test targets are excluded from normal builds.
+use a deterministic clock to test measurements, nested wait accounting, maxima, coherent
+publication/reset, precise submission boundaries and idle/publication exclusion. These test targets are excluded from normal builds.
 Add `-Overlay` to the script to run an optional GPU smoke test: it exercises the actual SDL
-EndFrame overlay, repeated uploads and window resize/letterboxing, and saves a composed
+setup/wait/overlay/submission boundaries, 8 Hz texture reuse and window resize/letterboxing, and saves a composed
 preview to `cmake-build-debug/profiling-tests/profiling-overlay.png`.
 

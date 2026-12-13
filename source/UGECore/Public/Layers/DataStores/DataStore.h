@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -93,7 +94,7 @@ private:
 // construction) to DataEntry (DataValue + DataMeta).  A single container whose
 // entries carry their own persistence policy via metadata.
 //
-// Threading note: all mutations funnel through Set/Remove so a future thread-safe
+// Threading note: mutations use Set/SetBatch/Remove so a future thread-safe
 // build can wrap them (mutex or deferred queue) without touching call sites.
 class DataStore
 {
@@ -101,8 +102,18 @@ public:
     using ChangeCallback    = SubscriptionRegistry::ChangeCallback;
     using SubscriptionToken = SubscriptionRegistry::SubscriptionToken;
 
+    struct Write
+    {
+        Tag key;
+        DataValue value;
+        DataMeta meta{};
+    };
+
     // ── CRUD ──────────────────────────────────────────────────────────────────
     void                           Set(const Tag& Key, DataValue Val, DataMeta Meta = {});
+    // Main-thread batch: commit every value before delivering any notifications.
+    // Keys must be unique. Callbacks may read the complete batch or make later writes.
+    void SetBatch(std::span<const Write> writes);
     [[nodiscard]] const DataEntry* Find(const Tag& Key) const;   // nullptr if absent
     [[nodiscard]] const DataValue* Get(const Tag& Key) const;    // convenience
     [[nodiscard]] bool             Has(const Tag& Key) const;

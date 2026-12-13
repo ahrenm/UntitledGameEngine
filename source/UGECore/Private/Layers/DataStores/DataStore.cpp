@@ -105,6 +105,15 @@ void DataStore::Set(const Tag& Key, DataValue Val, DataMeta Meta)
     m_subs.Notify(Key, Entry.Value);
 }
 
+void DataStore::SetBatch(std::span<const Write> writes)
+{
+    for (const auto& write : writes)
+        m_entries[write.key] = DataEntry{write.value, write.meta};
+    // Notify from the supplied snapshot: callbacks may themselves mutate the store.
+    for (const auto& write : writes)
+        m_subs.Notify(write.key, write.value);
+}
+
 const DataEntry* DataStore::Find(const Tag& Key) const
 {
     auto It = m_entries.find(Key);

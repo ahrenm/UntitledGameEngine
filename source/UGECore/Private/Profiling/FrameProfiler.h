@@ -4,6 +4,8 @@
 #include <LayerEntry.h>
 #include <Layers/DataStores/DataStore.h>
 #include <cstdint>
+#include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -13,6 +15,21 @@ class FrameProfiler
 {
 public:
     using Clock = std::uint64_t (*)(); // Monotonic nanoseconds; injectable for verification.
+    enum class Metric { FrameSetup, SwapchainWait, ProfilingOverlay, GPUSubmission,
+                        LayerUpdates, LayerDraws, Unattributed, Frame, Count };
+    // Records a CPU elapsed interval, including blocking. Null profiler is a no-op.
+    class Scope
+    {
+    public:
+        Scope(FrameProfiler* profiler, Metric metric);
+        ~Scope();
+        Scope(const Scope&) = delete;
+        Scope& operator=(const Scope&) = delete;
+    private:
+        FrameProfiler* m_profiler;
+        Metric m_metric;
+        std::uint64_t m_start = 0;
+    };
     FrameProfiler(std::span<const LayerEntry> layers, DataStore* store, Clock clock = now);
     void BeginFrame();
     void UpdateLayers(std::span<LayerEntry> layers);
@@ -28,20 +45,27 @@ private:
         Tag currentDrawKey;
         Tag maxUpdateKey;
         Tag maxDrawKey;
-        float currentUpdateMs = 0.0f;
-        float currentDrawMs = 0.0f;
+        std::uint64_t updateNs = 0;
+        std::uint64_t drawNs = 0;
+    };
+
+    struct Total
+    {
+        Tag currentKey{""};
+        Tag maxKey{""};
+        std::uint64_t elapsedNs = 0;
     };
 
     static std::uint64_t now();
-    static float milliseconds(std::uint64_t start, std::uint64_t end);
-    void publish();
+    static float milliseconds(std::uint64_t elapsed);
+    void publish(bool initialize = false);
 
     DataStore* m_store;
     Clock m_clock;
     std::vector<Measurements> m_layers;
+    std::array<Total, static_cast<std::size_t>(Metric::Count)> m_totals;
+    std::vector<DataStore::Write> m_publication;
     std::uint64_t m_frameStart = 0;
-    float m_currentFrameMs = 0.0f;
-    const Tag CURRENT_FRAME_KEY{"UGE.Profiling.Layers.CurrentFrameTimeMs"};
-    const Tag MAX_FRAME_KEY{"UGE.Profiling.Layers.MaxFrameTimeMs"};
+    std::optional<std::uint64_t> m_submissionEnd;
 };
 #endif

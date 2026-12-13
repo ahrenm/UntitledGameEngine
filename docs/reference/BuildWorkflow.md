@@ -66,9 +66,10 @@ The macro `RMLUI_SDL_VERSION_MAJOR=3` is defined on `UGECore` (see
 
 - **`UGE_ENABLE_PROFILING`**: CMake option, OFF by default. Set
   `-DUGE_ENABLE_PROFILING=ON` in the CLion CMake profile, reload, and build to capture CPU
-  update/draw timings and frame totals in `UGE.Profiling.Layers`. Press F11 to show/hide the SDL
+  update/draw timings, SDL setup/wait/overlay/submission, remainder and frame totals in
+  coherent completed-frame batches under `UGE.Profiling.Layers`. Press F11 to show/hide the SDL
   debug-text overlay after all layer draws (`UGE.Profiling.bShowLayerStats`, integer 0/1,
-  defaults to hidden). Only UGECore receives the
+  defaults to hidden); text and texture refresh at 8 Hz while capture continues every frame. Only UGECore receives the
   private define; layer metadata and public class layouts are independent of it. See
   [FrameLoop.md](../architecture/FrameLoop.md#optional-cpu-profiling). The explicit
   `uge_profiling_checks` target compiles both main-loop paths and builds console checks;

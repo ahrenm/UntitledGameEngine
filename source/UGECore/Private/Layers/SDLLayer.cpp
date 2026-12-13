@@ -195,8 +195,11 @@ void SDLLayer::PollEvents(const std::function<void(SDL_Event&)>& Handler)
     }
 }
 
-void SDLLayer::BeginFrame()
+void SDLLayer::BeginFrame(FrameProfiler* profiler)
 {
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+    FrameProfiler::Scope setup(profiler, FrameProfiler::Metric::FrameSetup);
+#endif
     m_frameActive  = false;
     m_swapchainTex = nullptr;
     m_swapchainW   = 0;
@@ -209,8 +212,15 @@ void SDLLayer::BeginFrame()
         return;
     }
 
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(m_cmdBuf, m_window.get(),
-                                               &m_swapchainTex, &m_swapchainW, &m_swapchainH))
+    bool acquired;
+    {
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+        FrameProfiler::Scope wait(profiler, FrameProfiler::Metric::SwapchainWait);
+#endif
+        acquired = SDL_WaitAndAcquireGPUSwapchainTexture(m_cmdBuf, m_window.get(),
+            &m_swapchainTex, &m_swapchainW, &m_swapchainH);
+    }
+    if (!acquired)
     {
         Log(std::format("[SDL] SDL_WaitAndAcquireGPUSwapchainTexture failed: {}", SDL_GetError()));
         SDL_CancelGPUCommandBuffer(m_cmdBuf);
@@ -246,11 +256,13 @@ void SDLLayer::BeginFrame()
     m_frameActive = true;
 }
 
-void SDLLayer::EndFrame()
+void SDLLayer::EndFrame(FrameProfiler* profiler)
 {
     if (!m_cmdBuf) return; // minimized or acquisition failed — nothing to submit
 #if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
     if (m_showLayerStats == 1 && m_profilingOverlay && m_renderer2D)
+    {
+        FrameProfiler::Scope overlay(profiler, FrameProfiler::Metric::ProfilingOverlay);
         if (auto* data = ServiceLocator::TryGet<UGEDataLayer>())
             if (auto result = m_profilingOverlay->Draw(data->Store, *m_renderer2D,
                 m_cmdBuf, m_swapchainTex, m_swapchainW, m_swapchainH, m_refWidth, m_refHeight); !result)
@@ -258,8 +270,14 @@ void SDLLayer::EndFrame()
                 Log(result.error());
                 m_profilingOverlay.reset(); // Report once; capture and gameplay continue.
             }
+    }
 #endif
-    SDL_SubmitGPUCommandBuffer(m_cmdBuf);
+    {
+#if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+        FrameProfiler::Scope submission(profiler, FrameProfiler::Metric::GPUSubmission);
+#endif
+        SDL_SubmitGPUCommandBuffer(m_cmdBuf);
+    }
     m_cmdBuf       = nullptr;
     m_swapchainTex = nullptr;
     m_frameActive  = false;

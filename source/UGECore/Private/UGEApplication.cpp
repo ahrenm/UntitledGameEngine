@@ -114,16 +114,19 @@ void UGEApplication::Run()
                 entry.layer->Update();
 #endif
 
-            m_sdlLayer->BeginFrame();
 #if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+            m_sdlLayer->BeginFrame(&profiler);
             profiler.DrawLayers(m_layers, deltaTime);
 #else
+            m_sdlLayer->BeginFrame();
             for (auto& entry : m_layers)
                 entry.layer->Draw(deltaTime);
 #endif
-            m_sdlLayer->EndFrame();
 #if defined(UGE_ENABLE_PROFILING) && UGE_ENABLE_PROFILING
+            m_sdlLayer->EndFrame(&profiler);
             profiler.EndFrame();
+#else
+            m_sdlLayer->EndFrame();
 #endif
         }
         else

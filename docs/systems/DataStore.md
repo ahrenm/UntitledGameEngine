@@ -40,6 +40,7 @@ pass `DataMeta{ .Serialize = true, .Source = DataSource::Serialized }` (or the
 | Call | Result |
 |---|---|
 | `Set(key, DataValue{v}, meta = {})` | Insert/overwrite. |
+| `SetBatch(span<const DataStore::Write>)` | Commit all unique-key writes before notifying any subscriber. |
 | `Find(key)` | `const DataEntry*` |
 | `Get(key)` | `const DataValue*` (convenience) |
 | `Has(key)` | `bool` |
@@ -60,6 +61,11 @@ fields with `Row.Get<T>("field")` → `std::optional<T>` or `Row.Field("field")`
 **Subscriptions** — `Subscribe(key, cb)` / `SubscribePrefix(prefix, cb)` → `SubscriptionToken`;
 `Unsubscribe(token)`. Callback signature is `void(const Tag&, const DataValue&)`.
 `layer.SubscribePrefix("ui.", cb)` fires for every `"ui.*"` key.
+
+`SetBatch` takes records `{key, value, meta}` with unique keys. On the main thread, every
+write is visible before the first exact-key or prefix callback runs. Notifications follow
+the supplied order and carry the committed snapshot values. Callbacks can make subsequent
+writes. This does not add concurrent-reader thread safety.
 
 **Maintenance** — `Compact()` rehashes/shrinks buckets after bulk `Remove()`s (call at scene
 teardown).
@@ -131,6 +137,11 @@ With `UGE_ENABLE_PROFILING=ON`, the main loop publishes transient float-millisec
 under `UGE.Profiling.Layers`. Indexed rows carry `Name`, `FactoryName`, `LoadOrder`,
 `CurrentUpdateTimeMs`, `CurrentDrawTimeMs`, `MaxUpdateTimeMs`, and `MaxDrawTimeMs`.
 `CurrentFrameTimeMs` and `MaxFrameTimeMs` are non-indexed totals directly under the same prefix.
+Non-indexed `Current<Metric>TimeMs`/`Max<Metric>TimeMs` pairs also cover `LayerUpdates`,
+`LayerDraws`, `FrameSetup`, `SwapchainWait`, `ProfilingOverlay`, `GPUSubmission`, and
+`Unattributed`. Swapchain wait is nested in setup. All timings are CPU elapsed time including
+blocking. Every completed frame is published with `SetBatch`, making all fields visible
+before any profiling notification; the display refreshes its text/texture separately at 8 Hz.
 Use `Store.RowsView("UGE.Profiling.Layers")` to enumerate layers. No profiling keys are created
 by a build with profiling disabled. The SDL overlay is controlled separately by the transient
 integer `UGE.Profiling.bShowLayerStats`: `0` (default) hides it, `1` shows it. F11 toggles this
@@ -140,7 +151,7 @@ for capture boundaries and notification order.
 
 Maximum timings live in the DataStore as their authoritative state; the profiler compares
 each new sample against the stored maximum. `UGE.Profiling.ResetStats()` (registered by the
-SDL layer in profiling builds) sets every layer update/draw maximum and the frame maximum
-to float `0.0`. Current timings and the display switch are preserved. Capture then accumulates
+SDL layer in profiling builds) sets every layer update/draw, phase, aggregate and frame maximum
+to float `0.0` in one batch. Current timings and the display switch are preserved. Capture then accumulates
 new maxima at the next completed frame.
 

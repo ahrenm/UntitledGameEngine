@@ -54,10 +54,13 @@ push order (input -> logic), then `BeginFrame()`, `Draw(dt)` on every layer in p
 Live layers are owned `LayerEntry` records (instance, logical name, selected factory name,
 load order); `UGEApplication::Layers()` provides a read-only view in every build.
 Optional `UGE_ENABLE_PROFILING` (CMake, OFF by default) publishes transient float-millisecond
-current/max layer update/draw and total frame times under `UGE.Profiling.Layers`. Capture
+current/max layer update/draw, setup, nested swapchain wait, overlay, submission, aggregate,
+unattributed remainder and total frame times under `UGE.Profiling.Layers` as a coherent
+completed-frame batch (all fields committed before subscriber notifications). Capture
 excludes the frame-cap sleep. F11 toggles the transient integer `UGE.Profiling.bShowLayerStats`
 (0/1, default 0). Profiling builds can show a debug-text panel with a dark backing,
-composited in `SDLLayer::EndFrame()` after all layer draws using the last completed snapshot.
+composited in `SDLLayer::EndFrame()` after all layer draws. Text/texture refresh at 8 Hz from
+the latest completed snapshot; cached-texture draws and capture continue every frame.
 Maxima are owned by the DataLayer; `UGE.Profiling.ResetStats()` (Lua, registered by SDLLayer
 in profiling builds) zeros all maxima while preserving current timings and visibility.
 See FrameLoop.md for the indexed schema and capture/display boundaries.

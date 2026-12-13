@@ -10,6 +10,7 @@ namespace
 constexpr int PADDING = 8;
 constexpr int LINE_HEIGHT = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE + 3;
 constexpr int LABEL_WIDTH = 24;
+constexpr std::uint64_t REFRESH_INTERVAL_NS = 125'000'000; // 8 Hz; capture remains per frame.
 
 float number(const DataValue* value)
 {
@@ -31,10 +32,10 @@ std::unexpected<std::string> error()
 }
 
 std::expected<std::unique_ptr<ProfilingOverlay>, std::string>
-ProfilingOverlay::Create(SDL_GPUDevice* device)
+ProfilingOverlay::Create(SDL_GPUDevice* device, Clock clock)
 {
     if (!device) return std::unexpected("Profiling overlay: no GPU device");
-    return std::unique_ptr<ProfilingOverlay>(new ProfilingOverlay(device));
+    return std::unique_ptr<ProfilingOverlay>(new ProfilingOverlay(device, clock));
 }
 
 ProfilingOverlay::~ProfilingOverlay()
@@ -46,10 +47,25 @@ std::vector<std::string> ProfilingOverlay::FormatLines(const DataStore& store)
 {
     if (!store.Has("UGE.Profiling.Layers.CurrentFrameTimeMs")) return {};
     std::vector<std::string> lines;
-    lines.push_back("CPU PROFILING (ms) - last completed frame");
+    lines.push_back("CPU elapsed ms (includes blocking) - display 8 Hz");
+    lines.push_back("Not GPU execution time or the interval between frames");
     lines.push_back(std::format("Frame: {:.3f} ms    Max frame: {:.3f} ms",
         number(store.Get("UGE.Profiling.Layers.CurrentFrameTimeMs")),
         number(store.Get("UGE.Profiling.Layers.MaxFrameTimeMs"))));
+    lines.push_back("Frame = Updates + Draws + Setup + Overlay + Submit + Remainder");
+    lines.push_back(std::format("{:<27} {:>9} {:>9}", "Frame accounting", "Current", "Max"));
+    for (const auto& [label, metric] : std::initializer_list<std::pair<const char*, const char*>>{
+        {"Layer Updates", "LayerUpdates"}, {"Layer Draws", "LayerDraws"},
+        {"Frame setup", "FrameSetup"}, {"  Swapchain wait (in setup)", "SwapchainWait"},
+        {"Profiling overlay", "ProfilingOverlay"}, {"GPU submission (CPU)", "GPUSubmission"},
+        {"Unattributed remainder", "Unattributed"}})
+    {
+        lines.push_back(std::format("{:<27} {:>9.3f} {:>9.3f}", label,
+            number(store.Get("UGE.Profiling.Layers.Current" + std::string(metric) + "TimeMs")),
+            number(store.Get("UGE.Profiling.Layers.Max" + std::string(metric) + "TimeMs"))));
+    }
+    lines.push_back("Wait is included in Setup; do not add it again.");
+    lines.push_back("Equation uses current values; maxima peak independently.");
     lines.push_back(std::format("{:<24} {:>9} {:>9} {:>9} {:>9}",
         "Layer / provider", "Update", "Max upd", "Draw", "Max draw"));
     for (const auto row : store.RowsView("UGE.Profiling.Layers"))
@@ -140,10 +156,16 @@ std::expected<void, std::string> ProfilingOverlay::Draw(const DataStore& store, 
     int referenceWidth, int referenceHeight)
 {
     if (!commandBuffer || !swapchain || width == 0 || height == 0) return {};
-    const auto lines = FormatLines(store);
-    if (lines.empty()) return {};
-    if (auto result = rasterize(lines); !result) return result;
-    if (auto result = upload(commandBuffer); !result) return result;
+    const auto NOW = m_clock();
+    if (!m_lastRefresh || NOW - *m_lastRefresh >= REFRESH_INTERVAL_NS)
+    {
+        const auto lines = FormatLines(store);
+        if (lines.empty()) return {};
+        if (auto result = rasterize(lines); !result) return result;
+        if (auto result = upload(commandBuffer); !result) return result;
+        m_lastRefresh = NOW;
+        ++m_refreshCount;
+    }
 
     const float SCALE = std::min({1.5f, static_cast<float>(width) / (m_surface->w + 16.0f),
                                  static_cast<float>(height) / (m_surface->h + 16.0f)});
